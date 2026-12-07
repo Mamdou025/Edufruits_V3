@@ -1020,7 +1020,7 @@ def main():
     with st.expander("**Bloc 4 - Caractéristiques Spécialisées (256 filtres)**", expanded=True):
         st.write("Détection des caractéristiques très spécifiques qui permettent de distinguer chaque fruit.")
         
-        st.write("Le bloc final est **hautement spécialisé** avec 256 filtres et une architecture unique sans pooling pour préserver les détails les plus fins.")
+        st.write("Le dernier bloc est le plus **spécialisé** : 256 filtres, une seule convolution et **pas de MaxPooling**. Ses cartes, déjà très petites, sont envoyées telles quelles à la Moyenne Globale.")
         
         if show_detailed_process:
             st.write("""
@@ -1028,21 +1028,22 @@ def main():
 - **Conv2D(256, 3×3)** : UNE SEULE convolution avec 256 filtres ultra-spécialisés
 - **BatchNormalization** : Stabilise les 256 activations simultanées
 - **Dropout(25%)** : Régularisation finale avant la classification
-- **AUCUN MaxPooling** : Préserve la résolution spatiale (~9×9 → ~7×7) pour les détails critiques
+- **AUCUN MaxPooling** : les cartes ne font déjà plus que 7×7 (9×9 → 7×7 à cause de la convolution) ; un pooling de plus les réduirait à 3×3 et effacerait l'emplacement des parties du fruit
 """)
         
         st.write("""
-**Ce que détecte ce bloc :**
-- **Rouge intense** d'une pomme vs **rouge-orangé** d'une pêche
-- **Vert foncé** d'un avocat mûr vs **vert clair** d'un avocat jeune
-- **Jaune uniforme** d'une banane vs **jaune tacheté** d'une banane mûre
-- **Orange vif** d'une orange vs **orange pâle** d'un citron Meyer
-- **Nuances de brillance** : peau mate vs peau luisante
-- **Dégradés de couleurs** spécifiques à chaque variété de fruit
-- **Zones de transition** entre différentes teintes sur un même fruit
-- **Micro-détails colorimétriques** invisibles à l'œil nu mais cruciaux pour l'IA
+**Ce que détecte ce bloc :** chaque case voit maintenant la moitié de la photo, donc les filtres combinent **forme, couleur et texture** à la fois. Par exemple :
+- **Banane** : une forme allongée et courbée, jaune (ou verte si elle n'est pas mûre)
+- **Pomme** : une forme ronde à la couleur unie, rouge, verte ou jaune, souvent avec une queue
+- **Avocat** : une forme de poire et une peau sombre et granuleuse
+- **Concombre** : un long cylindre vert foncé
+- **Citron** : un ovale jaune aux extrémités pointues
 
-**Transformation :** Passage de 128 → 256 cartes ultra-spécialisées qui capturent les signatures colorimétriques uniques, permettant une discrimination fine entre fruits similaires.
+Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane et le citron** sont tous deux jaunes mais n'ont pas la même forme ; la **pomme verte et l'avocat** ont des couleurs proches mais pas la même texture.
+
+*Personne n'a programmé ces détecteurs : le réseau les a appris seul pendant l'entraînement. Les exemples ci-dessus sont des interprétations de ce qu'ils captent.*
+
+**Transformation :** 128 → 256 cartes de 7×7, les plus spécialisées du réseau.
 """)
         
         show_block_visualisation(explorer, current_image, cnn_viz.BLOCK4_LAYERS, cnn_viz.render_block4, {
@@ -1060,7 +1061,7 @@ def main():
 
     # Étape 6: Global Average Pooling
     with st.expander("**Étape 6 - Moyenne Globale**", expanded=True):
-        st.write(" À cette étape, nous avons 256 cartes de caractéristiques de 12×12 pixels chacune.\n\n Le Global Average Pooling calcule la **valeur moyenne** de chaque carte : il additionne tous les pixels d'une carte (144 valeurs) puis divise par 144. Cette opération transforme nos 256 cartes en exactement **256 valeurs numériques** - une par caractéristique détectée.\n\n  Peu importe où se trouve une caractéristique dans l'image, sa 'force moyenne' sera capturée de la même façon. Ces 256 nombres résument parfaitement toute l'information nécessaire pour identifier le fruit !")
+        st.write(" À cette étape, nous avons 256 cartes de caractéristiques de 7×7 pixels chacune.\n\n Le Global Average Pooling calcule la **valeur moyenne** de chaque carte : il additionne tous les pixels d'une carte (49 valeurs) puis divise par 49. Cette opération transforme nos 256 cartes en exactement **256 valeurs numériques** - une par caractéristique détectée.\n\n  Peu importe où se trouve une caractéristique dans l'image, sa 'force moyenne' sera capturée de la même façon. Ces 256 nombres résument parfaitement toute l'information nécessaire pour identifier le fruit !")
         
         st.write("""
 **Transformation cruciale :** Les 256 cartes de caractéristiques de 7×7 pixels (soit 12,544 valeurs) sont compressées en exactement **256 valeurs numériques**.
@@ -1074,37 +1075,40 @@ def main():
 **Résultat :** 256 nombres qui résument TOUTE l'information visuelle nécessaire pour identifier le fruit.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}moyenne.png", width=640) 
-        
+        if explorer.model is not None and current_image is not None:
+            model_input = explorer.preprocess_image(current_image)
+            gap_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.GAP_LAYERS)
+            st.html(cnn_viz.render_gap(gap_acts))
 
-        
-        # Simulation des valeurs GAP
-        if current_image:
-            # Simuler 256 valeurs pour Global Average Pooling
-            gap_values = np.random.random(256) * 2 - 1  # Valeurs entre -1 et 1
-            
-            fig_gap = px.bar(
-                x=list(range(len(gap_values))),
-                y=gap_values,
-                title="256 Valeurs de la Moyenne Globale",
-                labels={'x': 'Caractéristique', 'y': 'Valeur'}
-            )
-            fig_gap.update_layout(height=400)
+            gap_values = gap_acts["global_average_pooling2d"]
+            top5 = set(np.argsort(gap_values)[::-1][:5])
+            colors = ["#a16207" if i in top5 else ("#8fbf74" if v >= 0 else "#c4b5fd")
+                      for i, v in enumerate(gap_values)]
+            fig_gap = go.Figure(go.Bar(
+                x=list(range(1, len(gap_values) + 1)), y=gap_values, marker_color=colors,
+                hovertemplate="Carte n°%{x}<br>Moyenne : %{y:.3f}<extra></extra>"))
+            fig_gap.update_layout(
+                title="Les 256 vraies valeurs de la Moyenne Globale pour votre image",
+                xaxis_title="Carte (caractéristique)", yaxis_title="Moyenne",
+                height=360, margin=dict(l=10, r=10, t=50, b=10), bargap=0.1,
+                plot_bgcolor="white", paper_bgcolor="white")
+            fig_gap.add_hline(y=0, line_color="#6b7280", line_width=1)
             st.plotly_chart(fig_gap, use_container_width=True)
+            st.caption("Survolez une barre pour voir le numéro de la carte et sa moyenne. "
+                       "En doré : les 5 caractéristiques les plus présentes dans votre image.")
         else:
-            st.info("Uploadez une image pour voir les valeurs numériques")
-    
-    if show_formulas:
-        st.markdown("""
-        <div class="formula-box">
-        <strong>Global Average Pooling :</strong><br>
-        GAP = (1/HW) × ΣᵢΣⱼ feature_map[i,j]<br>
-        <strong>Résultat:</strong> 12×12×256 → 256 valeurs
-        </div>
-        """, unsafe_allow_html=True)
-    
+            st.info("Le modèle n'est pas chargé : les valeurs réelles ne peuvent pas être calculées.")
+
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Global Average Pooling :</strong><br>
+            GAP<sub>f</sub> = (1/49) × Σ<sub>i=1..7</sub> Σ<sub>j=1..7</sub> carte<sub>f</sub>[i,j]<br>
+            <strong>Résultat:</strong> 7×7×256 → 256 valeurs (aucun poids à apprendre)
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 7: Classification finale
     with st.expander("**Étape 7 - Classification Finale**", expanded=True):
         st.write("Le réseau transforme les 256 valeurs en probabilités pour chaque type de fruit.")

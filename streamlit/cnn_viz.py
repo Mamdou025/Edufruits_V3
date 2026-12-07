@@ -847,6 +847,141 @@ def render_filter_zoom(image_array, kernel, bias, f, fmap):
     return html.replace("<style>", "<style>" + FILTER_CSS.replace(".cv", f"#{a.id}"), 1), c
 
 
+# ----------------------------------------------------------------------------
+# Moyenne Globale (Global Average Pooling)
+# ----------------------------------------------------------------------------
+
+GAP_LAYERS = ["dropout_3", "global_average_pooling2d"]
+
+GAP_CSS = """
+.cv .g7{display:grid;grid-template-columns:repeat(7,var(--c7w));gap:2px;padding:3px;background:#fff;
+  border:1px solid #dfe9d6;border-radius:6px}
+.cv .g7 span{width:var(--c7w);height:var(--c7h);display:flex;align-items:center;justify-content:center;
+  font:600 var(--f7)/1 "Source Code Pro",monospace;border-radius:3px}
+.cv .res{background:#fff;border:2px solid var(--g);border-radius:10px;padding:8px 12px;text-align:center;
+  font-size:13.5px;line-height:1.6;color:#1f2937!important}
+.cv .res b{font-family:"Source Code Pro",monospace;color:var(--g)!important}
+.cv .big{font:700 20px/1.2 "Source Code Pro",monospace;color:#a16207!important}
+.cv .mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:10px;width:100%;max-width:640px}
+.cv .mi{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px}
+.cv .mi .sq{position:relative;width:var(--half);height:var(--half)}
+.cv .mi img{position:absolute;inset:0;width:100%;height:100%;border-radius:5px;image-rendering:pixelated}
+.cv .mi .val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;border-radius:50%;
+  font:700 12px/1 "Source Code Pro",monospace;color:#fff!important;opacity:0}
+.cv .strip{width:100%;max-width:820px;height:120px;padding:8px;background:#fff;border:1px solid #dfe9d6;
+  border-radius:8px;box-sizing:border-box}
+.cv .plot{position:relative;display:flex;gap:1px;height:100%}
+.cv .plot i{flex:1;min-width:0;position:relative;height:100%}
+.cv .plot b{position:absolute;left:0;right:0;border-radius:1px}
+.cv .zero{position:absolute;left:0;right:0;height:1px;background:#6b7280}
+.cv .tops{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:8px}
+.cv{--c7w:40px;--c7h:26px;--f7:10.5px}
+@media (max-width:520px){.cv{--c7w:31px;--c7h:22px;--f7:7.8px}.cv .strip{height:90px;padding:5px}}
+"""
+
+
+def _viridis_css(v, lo, hi):
+    t = 0.0 if hi - lo < 1e-9 else float(np.clip((v - lo) / (hi - lo), 0, 1))
+    r, g, b = (_COLORMAP(t)[:3] * np.array([255, 255, 255])).astype(int)
+    ink = "#fff" if t < 0.55 else "#111827"
+    return f"rgb({r},{g},{b})", ink
+
+
+def render_gap(acts, k=6):
+    """Animation de la Moyenne Globale à partir des 256 cartes 7×7 réelles."""
+    maps = acts["dropout_3"]
+    gap = acts["global_average_pooling2d"]
+    order = list(np.argsort(gap)[::-1])
+    top = order[:k]
+    a = Anim(step_seconds=4.8)
+    scale = shared_scale(maps, top)
+    srcs = [feature_map_to_png(maps[..., j], scale) for j in top]
+
+    # 1. Les 256 cartes
+    s = a.scene("256 cartes", (
+        '<div class="row">'
+        + _box(_stack(srcs, "ga"), "7×7×256")
+        + _op("Moyenne<br>globale")
+        + _box('<div class="stack" style="--n:0;display:flex;align-items:center;justify-content:center">'
+               '<span class="big" style="font-size:28px">256</span></div>', "256 nombres")
+        + "</div>"
+        + _caption("Le Bloc 4 a produit 256 cartes de 7×7",
+                   "Cela fait <strong>12 544 valeurs</strong>. C'est trop pour décider directement : la "
+                   "Moyenne Globale va résumer <strong>chaque carte en un seul nombre</strong>.")))
+    for i in range(k):
+        a.animate(s, f".ga:nth-child({i + 1})", _appear_frames(i, k, 5, 55), "ease-out")
+
+    # 2. Une carte -> un nombre (vraies valeurs)
+    j = top[0]
+    m = maps[..., j]
+    lo, hi = float(m.min()), float(m.max())
+    cells = []
+    for v in m.flatten():
+        bg, ink = _viridis_css(v, lo, hi)
+        cells.append(f'<span style="background:{bg};color:{ink}!important">{v:.2f}</span>'.replace("-", "−"))
+    s = a.scene("Une carte", (
+        '<div class="calc" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px">'
+        + f'<div class="box"><div class="g7 gb">{"".join(cells)}</div><span class="dim">carte n°{j + 1} · 49 valeurs</span></div>'
+        + '<span class="big gc" style="color:var(--g)!important">→</span>'
+        + f'<div class="res gc">somme des 49 valeurs = <b>{float(m.sum()):.2f}</b><br>'
+          f'÷ 49 = <span class="big">{float(gap[j]):.3f}</span></div>'.replace("-", "−")
+        + "</div>"
+        + _caption(f"Une carte devient un nombre : sa moyenne",
+                   f"Voici les <strong>49 vraies valeurs</strong> de la carte n°{j + 1}, la plus allumée pour "
+                   "votre image. On les additionne et on divise par 49. Où que le motif apparaisse dans la "
+                   "carte, sa <strong>force moyenne</strong> est la même : la position n'a plus d'importance.")))
+    a.animate(s, ".gb", {0: "opacity:0;transform:scale(.95)", 10: "opacity:0;transform:scale(.95)",
+                         30: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
+    a.animate(s, ".gc", {0: "opacity:0", 45: "opacity:0", 60: "opacity:1", 100: "opacity:1"})
+
+    # 3. Toutes les cartes se réduisent à leur moyenne
+    glo, ghi = float(gap.min()), float(gap.max())
+    items = []
+    for n, j in enumerate(top):
+        bg, ink = _viridis_css(gap[j], glo, ghi)
+        items.append(
+            f'<div class="mi"><div class="sq"><img class="gi{n}" src="{srcs[n]}" alt="">'
+            f'<span class="val gv{n}" style="background:{bg};color:{ink}!important">{gap[j]:.2f}</span></div>'
+            f'<span class="dim">n°{j + 1}</span></div>')
+    s = a.scene("Toutes", (
+        f'<div class="mini">{"".join(items)}</div>'
+        + _caption("Et ainsi pour les 256 cartes",
+                   "Chaque carte 7×7 se réduit à <strong>sa moyenne</strong>. Une moyenne élevée veut dire "
+                   "« cette caractéristique est très présente » ; une moyenne <strong>négative</strong> veut "
+                   "dire qu'elle est plutôt <strong>absente</strong> de votre image.")))
+    for n in range(k):
+        t = 15 + n * 9
+        a.animate(s, f".gi{n}", {0: "opacity:1;transform:none", t: "opacity:1;transform:none",
+                                 t + 12: "opacity:0;transform:scale(.3)", 100: "opacity:0;transform:scale(.3)"})
+        a.animate(s, f".gv{n}", {0: "opacity:0;transform:scale(.5)", t + 6: "opacity:0;transform:scale(.5)",
+                                 t + 14: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
+
+    # 4. Le vecteur de 256 nombres
+    span = max(ghi, 0) - min(glo, 0) or 1.0
+    zero_pct = 100 * (0 - min(glo, 0)) / span
+    bars = []
+    top5 = set(order[:5])
+    for i, v in enumerate(gap):
+        h = 100 * abs(v) / span
+        col = "#a16207" if i in top5 else ("#8fbf74" if v >= 0 else "#c4b5fd")
+        bottom = zero_pct if v >= 0 else zero_pct - h
+        bars.append(f'<i><b style="bottom:{bottom:.2f}%;height:{max(h, 0.6):.2f}%;background:{col}"></b></i>')
+    tops = "".join(f'<span class="dim">n°{j + 1} : {gap[j]:.2f}</span>' for j in order[:5])
+    s = a.scene("256 nombres", (
+        f'<div class="box" style="width:100%"><div class="strip gs"><div class="plot">{"".join(bars)}'
+        f'<span class="zero" style="bottom:{zero_pct:.2f}%"></span></div></div>'
+        f'<div class="tops">{tops}</div></div>'
+        + _caption("Le résumé de votre image : 256 nombres",
+                   "Chaque barre est la moyenne d'une carte : <strong style='color:#4d7c0f'>vert</strong> au-dessus "
+                   "de zéro, <strong style='color:#7c3aed'>violet</strong> en dessous, et en "
+                   "<strong style='color:#a16207'>doré</strong> les 5 plus fortes. C'est ce vecteur que "
+                   "l'étape suivante utilise pour <strong>choisir le fruit</strong>.")))
+    a.animate(s, ".gs", {0: "clip-path:inset(0 100% 0 0)", 10: "clip-path:inset(0 100% 0 0)",
+                         60: "clip-path:inset(0 0 0 0)", 100: "clip-path:inset(0 0 0 0)"}, "linear")
+    html = a.render()
+    return html.replace("<style>", "<style>" + GAP_CSS.replace(".cv", f"#{a.id}"), 1)
+
+
 def render_feature_grid(act, columns_min=64):
     """Grille responsive de toutes les cartes réelles d'une couche."""
     tiles = "".join(
