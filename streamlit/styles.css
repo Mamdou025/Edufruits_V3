@@ -1,42 +1,13 @@
-/* styles.css - Styles pour EduFruit V3 */
+/* styles.css - EduFruit V3
+   Styles globaux de la page (les animations ont leur propre CSS dans cnn_viz.py).
+   Thème clair forcé dans .streamlit/config.toml. N'utiliser que des sélecteurs stables
+   (classes de l'app, data-testid) : jamais les classes générées st-emotion-cache-xxx. */
 
-/* Configuration globale */
-.main {
-    background-color: #FEFEFE;
-    font-family: 'Times New Roman', serif;
-    color: #000000;
-}
-
-
-.stApp {
-    background-color: #FEFEFE;
-    color: #000000;
-}
-
-/* Forcer le texte en noir partout */
-.stMarkdown, .stText, p, div, span, h1, h2, h3, h4, h5, h6 {
-    color: #000000 !important;
-}
-
-/* Styles pour les expanders - Titres plus grands */
-.streamlit-expanderHeader {
-    font-size: 1.2em !important;
-    font-weight: bold !important;
-    color: #000000 !important;
-}
-
-.streamlit-expanderHeader p {
-    font-size: 1.2em !important;
-    font-weight: bold !important;
-    margin: 0 !important;
-}
-
-/* Zone d'envoi de fichier (sélecteur stable, valable pour toutes les versions) */
 [data-testid="stFileUploaderDropzone"] {
     background-color: #f3f6f0;
     border-radius: 0.5rem;
 }
-/* Nouveau design pour la prédiction finale */
+
 .prediction-result-compact {
     background: linear-gradient(145deg, #f8f9fa 0%, #e9ecef 100%);
     border: 2px solid #6b7280;
@@ -87,248 +58,25 @@
     font-style: italic;
 }
 
-/* Conteneur de titre principal */
-.title-container {
-    background-color: white;
-    padding: 20px;
-    border: 2px solid #333;
-    margin-bottom: 20px;
-    text-align: center;
-    color: #000000;
-    border-radius: 10px;
-    box-shadow: none;
-}
-
-/* Conteneurs d'étapes */
-.step-container {
-    background-color: white;
-    border: 1px solid #333;
-    padding: 15px;
-    margin: 10px 0;
-    border-radius: 5px;
-    color: #000000;
-    transition: all 0.3s ease;
-}
-
-.step-container:hover {
-    box-shadow: none;
-}
-
-/* Boîtes d'informations */
-.formula-box {
-    background-color: #F8F9FA;
-    border: 1px solid #DDD;
-    padding: 10px;
-    margin: 10px 0;
-    border-radius: 3px;
-    font-family: 'Courier New', monospace;
-    color: #000000;
-}
-
-.info-box {
-    background-color: #E8F4FD;
-    border-left: 4px solid #2196F3;
-    padding: 10px;
-    margin: 10px 0;
-    color: #000000;
-    border-radius: 5px;
-}
-
-.warning-box {
-    background-color: #FFF3CD;
-    border-left: 4px solid #FFC107;
-    padding: 10px;
-    margin: 10px 0;
-    color: #000000;
-    border-radius: 5px;
-}
-
-.success-box {
-    background-color: #f1f3f5;
-    border-left: 4px solid #6b7280;
-    padding: 10px;
-    margin: 10px 0;
-    color: #000000;
-    border-radius: 5px;
-}
-
-/* Grille de filtres */
-.filter-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1rem;
-    margin: 1rem 0;
-}
-
-.filter-card {
-    background: #ffffff;
-    border-radius: 6px;
-    padding: 1rem;
-    text-align: center;
-    border: 1px solid #e9ecef;
-    transition: all 0.2s ease;
-}
-
-.filter-card:hover {
-    border-color: #3498db;
-    box-shadow: none;
-}
-
-/* Cartes de métriques */
-.metric-card {
-    background: linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%);
-    border-radius: 10px;
-    padding: 15px;
-    text-align: center;
-    border: 1px solid #e9ecef;
-    margin: 10px 0;
-    box-shadow: none;
-    transition: all 0.3s ease;
-}
-
-.metric-card:hover {
-    box-shadow: none;
-}
-
-/* Conteneur de progression */
-.progress-container {
-    background: #f8f9fa;
-    border-radius: 8px;
-    padding: 10px;
-    margin: 10px 0;
-    border: 1px solid #dee2e6;
-}
-
-/* En-têtes avec emojis */
-.emoji-header {
-    font-size: 2em;
-    margin-bottom: 10px;
-}
-
-/* Conteneur de prédiction */
-.prediction-container {
-    background: linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%);
-    border: 2px solid #6b7280;
-    border-radius: 15px;
-    padding: 20px;
-    margin: 15px 0;
-    text-align: center;
-    box-shadow: none;
-}
-
-.prediction-result {
-    font-size: 1.5em;
-    font-weight: bold;
-    margin: 10px 0;
-}
-
-/* Conteneur d'architecture */
-.architecture-container {
-    background: #f8f9fa;
-    border: 1px solid #dee2e6;
-    border-radius: 10px;
-    padding: 15px;
-    margin: 10px 0;
-}
-
-/* Animations */
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-.fade-in {
-    animation: fadeIn 0.5s ease-in-out;
-}
-
-@keyframes pulse {
-    0% { transform: scale(1); }
-    50% { transform: scale(1.05); }
-    100% { transform: scale(1); }
-}
-
-.pulse-animation {
-    animation: pulse 2s infinite;
-}
-
-/* Responsive design */
 @media (max-width: 768px) {
     .title-container {
         padding: 15px;
     }
-    
-    .step-container {
-        padding: 10px;
-    }
-    
-    .filter-grid {
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 0.5rem;
-    }
-    
-    .streamlit-expanderHeader {
-        font-size: 1.1em !important;
-    }
-    
+
     .fruit-emoji {
         font-size: 2.5em;
     }
-    
+
     .confidence-score {
         font-size: 1.5em;
     }
-    
+
     .fruit-name {
         font-size: 1.1em;
     }
+
 }
 
-/* Boutons personnalisés */
-.custom-button {
-    background: linear-gradient(45deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 20px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
-
-.custom-button:hover {
-    box-shadow: none;
-}
-
-/* Sidebar personnalisée */
-.sidebar-section {
-    background: #f8f9fa;
-    border-radius: 8px;
-    padding: 15px;
-    margin: 10px 0;
-    border: 1px solid #dee2e6;
-}
-
-/* Status indicators */
-.status-indicator {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    margin-right: 8px;
-}
-
-.status-success {
-    background-color: #6b7280;
-}
-
-.status-warning {
-    background-color: #ffc107;
-}
-
-.status-error {
-    background-color: #dc3545;
-}/* styles.css - Styles pour EduFruit V3 */
-
-/* Configuration globale */
 .main {
     background-color: #FEFEFE;
     font-family: 'Times New Roman', serif;
@@ -340,25 +88,20 @@
     color: #000000;
 }
 
-/* Forcer le texte en noir partout */
-.stMarkdown, .stText, p, div, span, h1, h2, h3, h4, h5, h6 {
+.stMarkdown,
+.stText,
+p,
+div,
+span,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
     color: #000000 !important;
 }
 
-/* Styles pour les expanders - Titres plus grands */
-.streamlit-expanderHeader {
-    font-size: 1.2em !important;
-    font-weight: bold !important;
-    color: #000000 !important;
-}
-
-.streamlit-expanderHeader p {
-    font-size: 1.2em !important;
-    font-weight: bold !important;
-    margin: 0 !important;
-}
-
-/* Conteneur de titre principal */
 .title-container {
     background-color: white;
     padding: 20px;
@@ -370,22 +113,6 @@
     box-shadow: none;
 }
 
-/* Conteneurs d'étapes */
-.step-container {
-    background-color: white;
-    border: 1px solid #333;
-    padding: 15px;
-    margin: 10px 0;
-    border-radius: 5px;
-    color: #000000;
-    transition: all 0.3s ease;
-}
-
-.step-container:hover {
-    box-shadow: none;
-}
-
-/* Boîtes d'informations */
 .formula-box {
     background-color: #F8F9FA;
     border: 1px solid #DDD;
@@ -396,197 +123,13 @@
     color: #000000;
 }
 
-.info-box {
-    background-color: #E8F4FD;
-    border-left: 4px solid #2196F3;
-    padding: 10px;
-    margin: 10px 0;
-    color: #000000;
-    border-radius: 5px;
-}
-
-.warning-box {
-    background-color: #FFF3CD;
-    border-left: 4px solid #FFC107;
-    padding: 10px;
-    margin: 10px 0;
-    color: #000000;
-    border-radius: 5px;
-}
-
-.success-box {
-    background-color: #f1f3f5;
-    border-left: 4px solid #6b7280;
-    padding: 10px;
-    margin: 10px 0;
-    color: #000000;
-    border-radius: 5px;
-}
-
-/* Grille de filtres */
-.filter-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 1rem;
-    margin: 1rem 0;
-}
-
-.filter-card {
-    background: #ffffff;
-    border-radius: 6px;
-    padding: 1rem;
-    text-align: center;
-    border: 1px solid #e9ecef;
-    transition: all 0.2s ease;
-}
-
-.filter-card:hover {
-    border-color: #3498db;
-    box-shadow: none;
-}
-
-/* Cartes de métriques */
-.metric-card {
-    background: linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%);
-    border-radius: 10px;
-    padding: 15px;
-    text-align: center;
-    border: 1px solid #e9ecef;
-    margin: 10px 0;
-    box-shadow: none;
-    transition: all 0.3s ease;
-}
-
-.metric-card:hover {
-    box-shadow: none;
-}
-
-/* Conteneur de progression */
-.progress-container {
-    background: #f8f9fa;
-    border-radius: 8px;
-    padding: 10px;
-    margin: 10px 0;
-    border: 1px solid #dee2e6;
-}
-
-/* En-têtes avec emojis */
-.emoji-header {
-    font-size: 2em;
-    margin-bottom: 10px;
-}
-
-/* Conteneur de prédiction */
-.prediction-container {
-    background: linear-gradient(145deg, #ffffff 0%, #f8f9fa 100%);
-    border: 2px solid #6b7280;
-    border-radius: 15px;
-    padding: 20px;
-    margin: 15px 0;
-    text-align: center;
-    box-shadow: none;
-}
-
-.prediction-result {
-    font-size: 1.5em;
-    font-weight: bold;
-    margin: 10px 0;
-}
-
-/* Conteneur d'architecture */
-.architecture-container {
-    background: #f8f9fa;
-    border: 1px solid #dee2e6;
-    border-radius: 10px;
-    padding: 15px;
-    margin: 10px 0;
-}
-
-/* Animations */
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(20px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-.fade-in {
-    animation: fadeIn 0.5s ease-in-out;
-}
-
-@keyframes pulse {
-    0% { transform: scale(1); }
-    50% { transform: scale(1.05); }
-    100% { transform: scale(1); }
-}
-
-.pulse-animation {
-    animation: pulse 2s infinite;
-}
-
-/* Responsive design */
 @media (max-width: 768px) {
     .title-container {
         padding: 15px;
     }
-    
-    .step-container {
-        padding: 10px;
-    }
-    
-    .filter-grid {
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 0.5rem;
-    }
-    
-    .streamlit-expanderHeader {
-        font-size: 1.1em !important;
-    }
+
 }
 
-/* Boutons personnalisés */
-.custom-button {
-    background: linear-gradient(45deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    border: none;
-    border-radius: 8px;
-    padding: 10px 20px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-}
-
-.custom-button:hover {
-    box-shadow: none;
-}
-
-/* Sidebar personnalisée */
-.sidebar-section {
-    background: #f8f9fa;
-    border-radius: 8px;
-    padding: 15px;
-    margin: 10px 0;
-    border: 1px solid #dee2e6;
-}
-
-/* Status indicators */
-.status-indicator {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    margin-right: 8px;
-}
-
-.status-success {
-    background-color: #6b7280;
-}
-
-.status-warning {
-    background-color: #ffc107;
-}
-
-.status-error {
-    background-color: #dc3545;
-}
-/* UI polish: lighter educational palette and flatter surfaces */
 :root {
     --edufruit-ink: #1f2933;
     --edufruit-muted: #52616b;
@@ -642,7 +185,6 @@ label {
     color: var(--edufruit-muted) !important;
 }
 
-/* Streamlit expanders: replace dark bars with soft fruit-green section headers. */
 [data-testid="stExpander"] {
     background: var(--edufruit-surface) !important;
     border: 1px solid var(--edufruit-border) !important;
@@ -656,8 +198,7 @@ label {
     background: var(--edufruit-surface) !important;
 }
 
-[data-testid="stExpander"] summary,
-.streamlit-expanderHeader {
+[data-testid="stExpander"] summary {
     background: var(--edufruit-green-soft) !important;
     border-bottom: 1px solid var(--edufruit-border) !important;
     color: #284718 !important;
@@ -665,13 +206,11 @@ label {
 }
 
 [data-testid="stExpander"] summary p,
-.streamlit-expanderHeader p,
 [data-testid="stExpander"] summary svg {
     color: #284718 !important;
     fill: #284718 !important;
 }
 
-/* File upload: keep actions visible with a bright panel and clear button affordance. */
 [data-testid="stFileUploader"] {
     background: #f4faef !important;
     border: 1px dashed #a8ca91 !important;
@@ -687,7 +226,6 @@ label {
 }
 
 [data-testid="stFileUploader"] button,
-.stButton > button,
 button[kind="secondary"] {
     background: #ffffff !important;
     border: 1px solid #8fbf74 !important;
@@ -697,7 +235,6 @@ button[kind="secondary"] {
 }
 
 [data-testid="stFileUploader"] button:hover,
-.stButton > button:hover,
 button[kind="secondary"]:hover {
     background: var(--edufruit-green-soft) !important;
     border-color: var(--edufruit-green) !important;
@@ -710,7 +247,6 @@ button[kind="secondary"]:hover {
     box-shadow: none !important;
 }
 
-/* Sidebar: softer contrast without the heavy charcoal blocks. */
 [data-testid="stSidebar"] {
     background: #f2f7ec !important;
     border-right: 1px solid var(--edufruit-border) !important;
@@ -733,67 +269,18 @@ button[kind="secondary"]:hover {
     color: var(--edufruit-ink) !important;
 }
 
-[data-testid="stSidebar"] .stSelectbox > div,
 [data-testid="stSidebar"] [data-baseweb="select"],
 [data-testid="stSidebar"] [data-testid="stCheckbox"] label,
-.sidebar-section,
-.info-box,
-.warning-box,
-.success-box,
 .formula-box,
-.metric-card,
-.filter-card,
-.prediction-container,
-.prediction-result-compact,
-.step-container,
-.architecture-container,
-.progress-container {
+.prediction-result-compact {
     box-shadow: none !important;
 }
 
-.info-box {
-    background-color: var(--edufruit-blue-soft) !important;
-    border-left-color: #5aa7df !important;
-}
-
-.warning-box {
-    background-color: var(--edufruit-yellow-soft) !important;
-    border-left-color: #e8b832 !important;
-}
-
-.success-box,
-.prediction-result-compact,
-.prediction-container {
+.prediction-result-compact {
     background: var(--edufruit-green-soft) !important;
     border-color: #8fbf74 !important;
 }
 
-.metric-card,
-.filter-card,
-.step-container,
-.architecture-container,
-.progress-container,
-.sidebar-section {
-    background: var(--edufruit-surface-soft) !important;
-    border-color: var(--edufruit-border) !important;
-}
-
-.metric-card:hover,
-.filter-card:hover,
-.step-container:hover,
-.custom-button:hover {
-    box-shadow: none !important;
-    transform: none !important;
-}
-
-.custom-button {
-    background: #5b8f2d !important;
-    border: 1px solid #4c7d24 !important;
-    color: #ffffff !important;
-    box-shadow: none !important;
-}
-
-/* Extra Streamlit-version-safe selectors for the upload dropzone and expander internals. */
 [data-testid="stFileUploaderDropzone"],
 [data-testid="stFileUploaderDropzone"] > div,
 [data-testid="stFileUploaderDropzone"] small {
@@ -822,7 +309,6 @@ button[kind="secondary"]:hover {
     background: #f2f7ec !important;
 }
 
-/* Neutral gray overrides: remove the remaining green tint and any generated-looking shadows. */
 :root {
     --edufruit-border: #d1d5db;
     --edufruit-surface-soft: #f3f4f6;
@@ -842,23 +328,12 @@ button[kind="secondary"]:hover {
     box-shadow: none !important;
 }
 
-.info-box,
-.warning-box,
-.success-box,
-.metric-card,
-.filter-card,
-.prediction-container,
 .prediction-result-compact,
-.step-container,
-.architecture-container,
-.progress-container,
-.sidebar-section,
 .title-container,
 [data-testid="stExpander"],
 [data-testid="stExpander"] details,
 [data-testid="stExpander"] details > div,
 [data-testid="stExpander"] summary,
-.streamlit-expanderHeader,
 [data-testid="stFileUploader"],
 [data-testid="stFileUploaderDropzone"],
 [data-testid="stFileUploaderDropzone"] > div,
@@ -868,17 +343,7 @@ button[kind="secondary"]:hover {
     text-shadow: none !important;
 }
 
-.info-box,
-.warning-box,
-.success-box,
-.prediction-container,
-.prediction-result-compact,
-.metric-card,
-.filter-card,
-.step-container,
-.architecture-container,
-.progress-container,
-.sidebar-section {
+.prediction-result-compact {
     background: #f3f4f6 !important;
     border: 1px solid #d1d5db !important;
     border-left: 1px solid #d1d5db !important;
@@ -889,8 +354,7 @@ button[kind="secondary"]:hover {
     border: 1px solid #d1d5db !important;
 }
 
-[data-testid="stExpander"] summary,
-.streamlit-expanderHeader {
+[data-testid="stExpander"] summary {
     background: #f3f4f6 !important;
     border-bottom: 1px solid #d1d5db !important;
     color: #374151 !important;
@@ -899,7 +363,6 @@ button[kind="secondary"]:hover {
 [data-testid="stExpander"] summary > div,
 [data-testid="stExpander"] summary span,
 [data-testid="stExpander"] summary p,
-.streamlit-expanderHeader p,
 [data-testid="stExpander"] summary svg {
     background: transparent !important;
     color: #374151 !important;
@@ -924,9 +387,7 @@ button[kind="secondary"]:hover {
 
 [data-testid="stFileUploader"] button,
 [data-testid="stFileUploaderDropzone"] button,
-.stButton > button,
-button[kind="secondary"],
-.custom-button {
+button[kind="secondary"] {
     background: #ffffff !important;
     border: 1px solid #9ca3af !important;
     color: #374151 !important;
@@ -935,9 +396,7 @@ button[kind="secondary"],
 
 [data-testid="stFileUploader"] button:hover,
 [data-testid="stFileUploaderDropzone"] button:hover,
-.stButton > button:hover,
-button[kind="secondary"]:hover,
-.custom-button:hover {
+button[kind="secondary"]:hover {
     background: #e5e7eb !important;
     border-color: #6b7280 !important;
     color: #111827 !important;
@@ -945,10 +404,27 @@ button[kind="secondary"]:hover,
     transform: none !important;
 }
 
-/* Téléphone : en-tête compact pour voir les exemples dès l'ouverture */
 @media (max-width: 640px) {
-    .title-container { padding: 14px 12px !important; margin-bottom: 12px !important; }
-    .title-container h1 { font-size: 1.55rem !important; line-height: 1.2 !important; padding: 0 0 6px !important; }
-    .title-container h3 { font-size: 1.05rem !important; line-height: 1.3 !important; padding: 0 0 4px !important; }
-    .title-container p { font-size: 0.9rem !important; margin: 0 !important; }
+    .title-container {
+        padding: 14px 12px !important;
+        margin-bottom: 12px !important;
+    }
+
+    .title-container h1 {
+        font-size: 1.55rem !important;
+        line-height: 1.2 !important;
+        padding: 0 0 6px !important;
+    }
+
+    .title-container h3 {
+        font-size: 1.05rem !important;
+        line-height: 1.3 !important;
+        padding: 0 0 4px !important;
+    }
+
+    .title-container p {
+        font-size: 0.9rem !important;
+        margin: 0 !important;
+    }
+
 }

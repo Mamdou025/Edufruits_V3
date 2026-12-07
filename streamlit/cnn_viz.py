@@ -958,7 +958,7 @@ def render_gap(acts, k=6):
         + f'<div class="res gc">somme des 49 valeurs = <b>{float(m.sum()):.2f}</b><br>'
           f'÷ 49 = <span class="big">{float(gap[j]):.3f}</span></div>'.replace("-", "−")
         + "</div>"
-        + _caption(f"Une carte devient un nombre : sa moyenne",
+        + _caption("Une carte devient un nombre : sa moyenne",
                    f"Voici les <strong>49 vraies valeurs</strong> de la carte n°{j + 1}, la plus allumée pour "
                    "votre image. On les additionne et on divise par 49. Où que le motif apparaisse dans la "
                    "carte, sa <strong>force moyenne</strong> est la même : la position n'a plus d'importance.")))

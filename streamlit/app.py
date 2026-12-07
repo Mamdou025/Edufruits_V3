@@ -9,9 +9,7 @@ import streamlit as st
 import tensorflow as tf
 from tensorflow.keras.models import load_model
 import numpy as np
-import matplotlib.pyplot as plt
-import cv2
-from PIL import Image, ImageFilter, ImageEnhance, ImageOps
+from PIL import Image, ImageOps
 import plotly.express as px
 import plotly.graph_objects as go
 import pandas as pd
@@ -20,21 +18,8 @@ import re
 import glob
 from pathlib import Path
 
-#importer des illustrations 
+# Animations construites à partir des vraies activations du modèle
 import cnn_viz
-
-
-# Debug the path detection
-
-
-# Smart path detection with debug
-if os.path.exists("images"):
-    image_path = "images/"
-else:
-    image_path = "streamlit/images/"
-    
-
-# Import du chargeur CSS
 from css_loader import apply_custom_styles
 
 # Configuration de la page
@@ -54,7 +39,6 @@ class EduFruitExplorer:
         self.classes = ['Pomme', 'Banane', 'Avocat', 'Concombre', 'Citron']
         self.class_emojis = ['🍎', '🍌', '🥑', '🥒', '🍋']
         self.model = None
-        self.feature_extractor = None
         self.models_dir = self.get_models_directory()
         
     def get_models_directory(self):
@@ -259,7 +243,7 @@ class EduFruitExplorer:
                 return False
                     
         except Exception as e:
-            st.error(f"❌ Erreur lors du chargement automatique:")
+            st.error("❌ Erreur lors du chargement automatique:")
             st.error(f"   Type: {type(e).__name__}")
             st.error(f"   Message: {str(e)}")
             return False
@@ -312,7 +296,7 @@ class EduFruitExplorer:
                         )
                         st.info("✅ Modèle chargé avec safe_mode")
                     except Exception as e3:
-                        st.error(f"❌ Toutes les méthodes ont échoué:")
+                        st.error("❌ Toutes les méthodes ont échoué:")
                         st.error(f"   - Méthode 1: {str(e1)[:80]}...")
                         st.error(f"   - Méthode 2: {str(e2)[:80]}...")
                         st.error(f"   - Méthode 3: {str(e3)[:80]}...")
@@ -351,7 +335,7 @@ class EduFruitExplorer:
                 return model
                 
         except Exception as e:
-            st.error(f"❌ Erreur critique lors du chargement du modèle:")
+            st.error("❌ Erreur critique lors du chargement du modèle:")
             st.error(f"   Type d'erreur: {type(e).__name__}")
             st.error(f"   Message: {str(e)}")
             st.error(f"   Fichier: {model_path}")
@@ -385,171 +369,6 @@ class EduFruitExplorer:
         image_array = np.expand_dims(image_array, axis=0)
         
         return image_array
-    
-    def apply_preprocessing_filters(self, image):
-        """Applique le préprocessing avec visualisation des étapes"""
-        results = {}
-        
-        # 1. Image originale
-        results['original'] = image
-        
-        # 2. Redimensionnement à 100x100
-        resized = image.resize((100, 100), Image.Resampling.LANCZOS)
-        results['resized'] = resized
-        
-        # 3. Normalisation de luminosité
-        enhancer = ImageEnhance.Brightness(resized)
-        brightness_enhanced = enhancer.enhance(1.2)
-        results['brightness'] = brightness_enhanced
-        
-        # 4. Image finale préprocessée
-        enhancer = ImageEnhance.Contrast(brightness_enhanced)
-        final_preprocessed = enhancer.enhance(1.1)
-        results['final'] = final_preprocessed
-        
-        return results
-    
-    def apply_conv_filters(self, image, block_number):
-        """Applique différents filtres selon le bloc convolutionnel"""
-        results = {}
-        
-        # Convertir en array numpy pour OpenCV
-        if isinstance(image, Image.Image):
-            img_array = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2GRAY)
-        else:
-            img_array = image
-        
-        if block_number == 1:
-            # Bloc 1: Détection de base (32 filtres)
-            # Filtre Sobel horizontal
-            sobel_h = cv2.Sobel(img_array, cv2.CV_64F, 0, 1, ksize=3)
-            results['Sobel Horizontal'] = Image.fromarray(np.uint8(np.absolute(sobel_h)))
-            
-            # Filtre Sobel vertical
-            sobel_v = cv2.Sobel(img_array, cv2.CV_64F, 1, 0, ksize=3)
-            results['Sobel Vertical'] = Image.fromarray(np.uint8(np.absolute(sobel_v)))
-            
-            # Filtre Laplacien
-            laplacian = cv2.Laplacian(img_array, cv2.CV_64F)
-            results['Laplacien'] = Image.fromarray(np.uint8(np.absolute(laplacian)))
-            
-            # Détection de coins
-            corners = cv2.cornerHarris(img_array.astype(np.float32), 2, 3, 0.04)
-            corners = cv2.dilate(corners, None)
-            corners_img = np.zeros_like(img_array)
-            corners_img[corners > 0.01 * corners.max()] = 255
-            results['Coins Harris'] = Image.fromarray(corners_img)
-            
-        elif block_number == 2:
-            # Bloc 2: Textures et motifs (64 filtres)
-            # Filtre Gabor horizontal
-            kernel_gabor = np.array([[-1, -1, -1], [0, 0, 0], [1, 1, 1]], dtype=np.float32)
-            gabor_h = cv2.filter2D(img_array, -1, kernel_gabor)
-            results['Gabor Horizontal'] = Image.fromarray(np.uint8(np.clip(gabor_h + 128, 0, 255)))
-            
-            # Filtre diagonal
-            kernel_diag = np.array([[1, 0, -1], [0, 0, 0], [-1, 0, 1]], dtype=np.float32)
-            diagonal = cv2.filter2D(img_array, -1, kernel_diag)
-            results['Diagonal'] = Image.fromarray(np.uint8(np.clip(diagonal + 128, 0, 255)))
-            
-            # Filtre circulaire
-            kernel_circle = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]], dtype=np.float32)
-            circle_detect = cv2.filter2D(img_array, -1, kernel_circle)
-            results['Circulaire'] = Image.fromarray(np.uint8(np.clip(circle_detect + 128, 0, 255)))
-            
-            # Lissage gaussien
-            gaussian = cv2.GaussianBlur(img_array, (5, 5), 1.0)
-            results['Gaussien'] = Image.fromarray(gaussian)
-            
-        elif block_number == 3:
-            # Bloc 3: Formes complexes (128 filtres)
-            # Détection Canny
-            edges = cv2.Canny(img_array, 50, 150)
-            results['Canny'] = Image.fromarray(edges)
-            
-            # Morphologie
-            kernel = np.ones((5,5), np.uint8)
-            opening = cv2.morphologyEx(img_array, cv2.MORPH_OPEN, kernel)
-            results['Morphologie'] = Image.fromarray(opening)
-            
-            # Détection de lignes Hough
-            edges_for_lines = cv2.Canny(img_array, 50, 150)
-            lines = cv2.HoughLines(edges_for_lines, 1, np.pi/180, threshold=60)
-            line_img = np.zeros_like(img_array)
-            if lines is not None:
-                for line in lines[:5]:
-                    rho, theta = line[0]
-                    a = np.cos(theta)
-                    b = np.sin(theta)
-                    x0 = a * rho
-                    y0 = b * rho
-                    x1 = int(x0 + 1000 * (-b))
-                    y1 = int(y0 + 1000 * (a))
-                    x2 = int(x0 - 1000 * (-b))
-                    y2 = int(y0 - 1000 * (a))
-                    cv2.line(line_img, (x1,y1), (x2,y2), 255, 2)
-            results['Hough Lines'] = Image.fromarray(line_img)
-            
-            # LBP simplifié
-            lbp_img = np.zeros_like(img_array)
-            rows, cols = img_array.shape
-            for i in range(1, rows-1):
-                for j in range(1, cols-1):
-                    center = img_array[i, j]
-                    code = 0
-                    code |= (img_array[i-1, j-1] > center) << 7
-                    code |= (img_array[i-1, j] > center) << 6
-                    code |= (img_array[i-1, j+1] > center) << 5
-                    code |= (img_array[i, j+1] > center) << 4
-                    lbp_img[i, j] = code
-            results['LBP Texture'] = Image.fromarray(lbp_img)
-            
-        elif block_number == 4:
-            # Bloc 4: Analyse couleur spécialisée (256 filtres)
-            img_color = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
-            hsv = cv2.cvtColor(img_color, cv2.COLOR_BGR2HSV)
-            
-            # Masque rouge (Pomme)
-            lower_red1 = np.array([0, 50, 50])
-            upper_red1 = np.array([10, 255, 255])
-            lower_red2 = np.array([170, 50, 50])
-            upper_red2 = np.array([180, 255, 255])
-            red_mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
-            red_mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
-            red_mask = red_mask1 + red_mask2
-            results['Masque Rouge'] = Image.fromarray(red_mask)
-            
-            # Masque vert (Concombre/Avocat)
-            lower_green = np.array([40, 50, 50])
-            upper_green = np.array([80, 255, 255])
-            green_mask = cv2.inRange(hsv, lower_green, upper_green)
-            results['Masque Vert'] = Image.fromarray(green_mask)
-            
-            # Masque jaune (Banane/Citron)
-            lower_yellow = np.array([20, 50, 50])
-            upper_yellow = np.array([40, 255, 255])
-            yellow_mask = cv2.inRange(hsv, lower_yellow, upper_yellow)
-            results['Masque Jaune'] = Image.fromarray(yellow_mask)
-            
-            # Analyse de forme
-            gray = cv2.cvtColor(img_color, cv2.COLOR_BGR2GRAY)
-            ret, thresh = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY)
-            contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            
-            shape_analysis = np.zeros_like(gray)
-            for contour in contours:
-                if cv2.contourArea(contour) > 50:
-                    epsilon = 0.02 * cv2.arcLength(contour, True)
-                    approx = cv2.approxPolyDP(contour, epsilon, True)
-                    
-                    if len(approx) > 8:
-                        cv2.drawContours(shape_analysis, [contour], -1, 255, -1)
-                    elif len(approx) > 4:
-                        cv2.drawContours(shape_analysis, [contour], -1, 128, -1)
-            
-            results['Analyse Forme'] = Image.fromarray(shape_analysis)
-        
-        return results
     
     def predict_with_model(self, image):
         """Faire une prédiction avec le modèle chargé"""
@@ -606,24 +425,6 @@ class EduFruitExplorer:
                 predictions[fruit] = int(predictions[fruit] * factor)
         
         return predictions
-
-def create_filter_grid(filter_results, title):
-    """Grille compacte de vignettes (même style que les cartes réelles des blocs 1 et 2)."""
-    st.markdown(f"**{title}**")
-
-    if not filter_results:
-        st.warning("Aucun filtre à afficher - uploadez une image pour voir les transformations")
-        return
-
-    tiles = "".join(
-        f'<figure style="margin:0;text-align:center">'
-        f'<img src="{cnn_viz.image_to_data_url(img)}" style="width:100%;aspect-ratio:1;object-fit:cover;'
-        f'border-radius:6px;display:block;image-rendering:pixelated" alt="{name}">'
-        f'<figcaption style="font-size:12px;color:#6b7280;margin-top:4px">{name}</figcaption></figure>'
-        for name, img in filter_results.items())
-    st.html(f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,160px));'
-            f'gap:12px">{tiles}</div>')
-
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
