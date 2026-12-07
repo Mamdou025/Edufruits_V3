@@ -57,23 +57,19 @@ tornado==6.5.1                # Async web server
 
 
 #############################################
-###  INSTALLATION NOTES:
+###  INSTALLATION NOTES (Python 3.9-3.12; TF 2.19 has no 3.13 wheels)
 ###  1. Create fresh environment:
-python -m venv edufruit_env
-
-
-###  2. Activate:
-    edufruit_env\Scripts\activate
-###     # On Windows:
-###     # or on Linux/Mac:
-    source edufruit_env/bin/activate
-
-
-###  3. Install:
-     pip install -r requirements.txt
+###     python -m venv edufruit_env
 ###
-
-
+###  2. Activate:
+###     # On Windows:
+###     edufruit_env\Scripts\activate
+###     # On Linux/Mac:
+###     source edufruit_env/bin/activate
+###
+###  3. Install:
+###     pip install -r requirements.txt
+###
 ###  VERIFY WITH:
-     python -c "import tensorflow as tf; print(f'TF:{tf.__version__}')"
+###     python -c "import tensorflow as tf; print(f'TF:{tf.__version__}')"
 #############################################
