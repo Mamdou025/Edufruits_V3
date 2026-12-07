@@ -162,6 +162,8 @@ class Anim:
         self.scenes = []          # (label court, html)
         self._k = count()
         self._pending = []
+        self.shared = ""          # HTML fixe au-dessus des scènes (ex. schéma complet)
+        self._shared_anims = []
 
     def scene(self, label, html):
         self.scenes.append((label, html))
@@ -175,6 +177,13 @@ class Anim:
         """
         name = f"{self.id}k{next(self._k)}"
         self._pending.append((scene_i, selector, frames, timing, name))
+
+    def animate_shared(self, selector, rest, per_scene, timing="ease-in-out"):
+        """Anime un élément de `self.shared` selon la scène affichée.
+
+        rest : css hors des scènes listées ; per_scene : {scène: {pourcentage local: css}}.
+        """
+        self._shared_anims.append((selector, rest, per_scene, timing, f"{self.id}sh{next(self._k)}"))
 
     def _keyframes(self, name, frames):
         body = "".join(f"{p}%{{{css}}}" for p, css in sorted(frames.items()))
@@ -230,6 +239,27 @@ class Anim:
             css.append(f"{auto} .s{scene_i} {selector}{{animation:{name}g {T}s {timing} infinite}}")
             css.append(f"#{vid}-st{scene_i}:checked~.stage .s{scene_i} {selector}"
                        f"{{animation:{name}l {D}s {timing} infinite}}")
+        for selector, rest, per_scene, timing, name in self._shared_anims:
+            g = {}
+            for i in range(n):
+                lo, span = 100 * i / n, 100 / n
+                if i in per_scene:
+                    for p, c in sorted(per_scene[i].items()):
+                        g[round(lo + 0.02 + (span - 0.04) * p / 100, 3)] = c
+                else:
+                    g[round(lo + 0.02, 3)] = rest
+                    g[round(lo + span - 0.02, 3)] = rest
+            first, last = min(g), max(g)
+            g[0], g[100] = g[first], g[last]
+            css.append(self._keyframes(name + "g", g))
+            css.append(f"#{vid}-auto:checked~.shared {selector}{{animation:{name}g {T}s {timing} infinite}}")
+            for i in range(n):
+                sel = f"#{vid}-st{i}:checked~.shared {selector}"
+                if i in per_scene:
+                    css.append(self._keyframes(f"{name}l{i}", per_scene[i]))
+                    css.append(f"{sel}{{animation:{name}l{i} {D}s {timing} infinite}}")
+                else:
+                    css.append(f"{sel}{{{rest}}}")
         css.append(f"@media (prefers-reduced-motion:reduce){{#{vid} *{{animation:none!important}}"
                    f"#{vid} .s0{{opacity:1;visibility:visible}}}}")
         css_txt = "\n".join(css).replace(".cv", f"#{vid}")
@@ -242,7 +272,9 @@ class Anim:
         scenes = "".join(f'<div class="scene s{i}">{html}</div>'
                          for i, (_, html) in enumerate(self.scenes))
         return (f"<style>{css_txt}</style><div class=\"cv\" id=\"{vid}\">{''.join(radios)}"
-                f"<div class=\"ctl\">{''.join(labels)}</div><div class=\"stage\">{scenes}</div></div>")
+                f"<div class=\"ctl\">{''.join(labels)}</div>"
+                + (f'<div class="shared">{self.shared}</div>' if self.shared else "")
+                + f"<div class=\"stage\">{scenes}</div></div>")
 
 
 # ----------------------------------------------------------------------------
@@ -1150,6 +1182,164 @@ def render_classifier(acts, weights, classes, emojis):
                          35: "opacity:1;transform:scale(1.06)", 45: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
     html = a.render()
     return html.replace("<style>", "<style>" + CLS_CSS.replace(".cv", f"#{a.id}"), 1)
+
+
+# ----------------------------------------------------------------------------
+# Architecture complète : tout le parcours de l'image
+# ----------------------------------------------------------------------------
+
+ARCH_LAYERS = ["max_pooling2d", "max_pooling2d_1", "max_pooling2d_2", "dropout_3",
+               "global_average_pooling2d", "dense", "dense_1", "dense_2"]
+
+ARCH_CSS = """
+.cv .shared{width:100%}
+.cv .arch{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:12px;align-items:stretch;
+  max-width:1000px;margin:4px auto 6px}
+.cv .ac{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;
+  padding:8px 3px 7px;border-radius:12px;background:#fff;border:1px solid #dfe9d6;min-width:0}
+.cv .ac:not(:last-child):after{content:"";position:absolute;right:-11px;top:50%;border-left:8px solid var(--g2);
+  border-top:5px solid transparent;border-bottom:5px solid transparent}
+.cv .ac .no{position:absolute;left:5px;top:4px;font:700 10px/1 sans-serif;color:var(--mute)!important}
+.cv .ac .vis{height:84px;display:flex;align-items:center;justify-content:center;width:100%}
+.cv .ac .nm{font-size:12.5px;font-weight:700;color:var(--g)!important;text-align:center;line-height:1.15}
+.cv .ac .dm{font:600 10.5px/1.2 "Source Code Pro",monospace;color:var(--mute)!important;text-align:center}
+.cv .ac .stack{--tile:var(--t)}
+.cv .col{display:flex;flex-direction:column;gap:1px;padding:2px;background:#e5e7eb;border-radius:4px}
+.cv .col i{display:block;width:12px;height:var(--h,4px);border-radius:1px}
+.cv .outv{display:flex;flex-direction:column;gap:3px;width:90%}
+.cv .outv span{display:flex;align-items:center;gap:3px;font-size:11px;line-height:1}
+.cv .outv b{display:block;height:7px;border-radius:4px;background:#8fbf74;min-width:2px}
+.cv .outv b.w{background:#a16207}
+.cv .sumg{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:5px 8px;align-items:end;
+  width:100%;max-width:560px;font-size:12px}
+.cv .sumg .h{font-weight:700;color:var(--g)!important;align-self:center;white-space:nowrap}
+.cv .sumg .c{display:flex;flex-direction:column;align-items:center;gap:2px}
+.cv .sumg .c i{display:block;width:70%;border-radius:4px 4px 0 0}
+.cv .sumg .c em{font:600 11px "Source Code Pro",monospace;font-style:normal;color:#374151!important}
+.cv .sumg .lb{text-align:center;color:var(--mute)!important;font-size:11px}
+@media (max-width:760px){.cv .arch{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .cv .ac:after{display:none}.cv .ac .vis{height:76px}}
+"""
+
+
+def _vec_col(vals, n, h):
+    idx = np.linspace(0, len(vals) - 1, n).astype(int)
+    v = vals[idx]
+    lo, hi = float(min(v.min(), 0)), float(v.max()) or 1.0
+    return (f'<div class="col" style="--h:{h}px">'
+            + "".join(f'<i style="background:{_viridis_css(x, lo, hi)[0]}"></i>' for x in v) + "</div>")
+
+
+def _stage_params(model):
+    """Paramètres réels de chaque étape (blocs, moyenne, couches denses, sortie)."""
+    after = {"dropout": 2, "dropout_1": 3, "dropout_2": 4, "dropout_3": 5,
+             "global_average_pooling2d": 6, "dropout_4": 7, "dropout_5": 8}
+    out, stage = [0] * 9, 1
+    for layer in model.layers:
+        out[stage] += layer.count_params()
+        stage = after.get(layer.name, stage)
+    return out
+
+
+def render_architecture(model, image_array, acts, classes, emojis):
+    """Schéma animé de tout le réseau, construit avec les vrais tenseurs de l'image."""
+    rgb_src, _ = _rgb_channels(image_array)
+    params = _stage_params(model)
+    probs = acts["dense_2"]
+    best = int(np.argmax(probs))
+    a = Anim(step_seconds=5.0)
+
+    # --- Le schéma fixe : 9 étapes ---
+    conv = [("Bloc 1", "max_pooling2d", 3), ("Bloc 2", "max_pooling2d_1", 4),
+            ("Bloc 3", "max_pooling2d_2", 5), ("Bloc 4", "dropout_3", 6)]
+    cards = [("Entrée", "100×100×3",
+              f'<div class="stack" style="--n:0;--t:62px"><img class="lay" style="--i:0" src="{rgb_src}" alt=""></div>')]
+    sizes = []
+    for name, layer, k in conv:
+        act = acts[layer]
+        h, c = act.shape[0], act.shape[-1]
+        t = round(24 + 38 * np.sqrt(h / 100))
+        srcs = [feature_map_to_png(act[..., ch]) for ch in most_active_channels(act, k)]
+        cards.append((name, f"{h}×{h}×{c}", _stack(srcs, off=4).replace('class="stack" style="',
+                                                                         f'class="stack" style="--t:{t}px;')))
+        sizes.append((h, c))
+    gap = acts["global_average_pooling2d"]
+    cards.append(("Moyenne", "256", _vec_col(gap, 16, 3)))
+    cards.append(("Dense", "512", _vec_col(acts["dense"], 20, 2)))
+    cards.append(("Dense", "256", _vec_col(acts["dense_1"], 16, 3)))
+    rows = "".join(f'<span>{emojis[c]}<b class="{"w" if c == best else ""}" style="width:{max(probs[c], .02) * 75:.0f}%"></b></span>'
+                   for c in range(len(classes)))
+    cards.append(("Sortie", "5", f'<div class="outv">{rows}</div>'))
+    a.shared = '<div class="arch">' + "".join(
+        f'<div class="ac a{i}"><span class="no">{i + 1}</span><div class="vis">{vis}</div>'
+        f'<span class="nm">{nm}</span><span class="dm">{dm}</span></div>'
+        for i, (nm, dm, vis) in enumerate(cards)) + "</div>"
+
+    fmt = lambda n: f"{n:,}".replace(",", " ")
+    total = sum(params)
+
+    # --- Les étapes ---
+    a.scene("Vue d'ensemble", _caption(
+        "Tout le parcours de votre image",
+        "Votre photo traverse <strong>9 étapes</strong>, de gauche à droite. Chaque vignette est le "
+        "<strong>vrai</strong> résultat calculé sur votre image à cette étape."))
+    a.scene("Entrée", _caption(
+        "1 · L'entrée : 100×100×3",
+        "La photo est réduite à 100×100 pixels et séparée en 3 canaux (rouge, vert, bleu) : "
+        "<strong>30 000 nombres</strong> au départ."))
+    dims = " → ".join(f"{h}×{h}" for h, _ in sizes)
+    deps = " → ".join(str(c) for _, c in sizes)
+    a.scene("4 blocs", _caption(
+        "2 à 5 · Les 4 blocs convolutionnels",
+        f"À chaque bloc, l'image <strong>rétrécit</strong> ({dims}) mais les cartes deviennent "
+        f"<strong>plus nombreuses</strong> ({deps}) : on passe des bords et couleurs aux formes, "
+        f"puis aux parties de fruit. {fmt(sum(params[1:5]))} paramètres appris."))
+    a.scene("Moyenne", _caption(
+        "6 · La moyenne globale",
+        "Chacune des 256 cartes 7×7 est résumée par <strong>un seul nombre</strong> : sa moyenne. "
+        "Il ne reste plus d'image, seulement une liste de 256 indices. Aucun paramètre à apprendre."))
+    a.scene("Dense", _caption(
+        "7 · Les couches denses",
+        f"Deux couches de <strong>512 puis 256 neurones</strong> combinent ces indices. C'est la partie "
+        f"la plus lourde : {fmt(params[6] + params[7])} paramètres."))
+    a.scene("Sortie", _caption(
+        "8 · La sortie",
+        f"5 neurones, un par fruit, puis softmax. Pour votre image : <strong>{emojis[best]} {classes[best]} "
+        f"à {probs[best] * 100:.1f} %</strong>."))
+
+    stages = [("Entrée", 100, 3)] + [(f"Bloc {i + 1}", h, c) for i, (h, c) in enumerate(sizes)]
+    bars = lambda key, mx, col: "".join(
+        f'<div class="c b{j}"><em>{v}</em><i style="height:{max(3, 34 * v / mx):.0f}px;background:{col}"></i></div>'
+        for j, v in enumerate(st[key] for st in stages))
+    summary = (
+        '<div class="sumg"><span></span>' + "".join(f'<span class="lb">{st[0]}</span>' for st in stages)
+        + '<span class="h">Taille (px)</span>' + bars(1, 100, "#8fbf74")
+        + '<span class="h">Nb de cartes</span>' + bars(2, 256, "#a16207") + "</div>")
+    a.scene("Bilan", summary + _caption(
+        "En résumé",
+        f"<strong>Plus petit, mais plus profond</strong> : le réseau échange les pixels contre du sens. "
+        f"Au total, <strong>{fmt(total)} paramètres</strong> appris pendant l'entraînement pour "
+        f"reconnaître 5 fruits."))
+
+    # --- Le surlignage qui parcourt le schéma ---
+    rest = "opacity:.38;transform:none;box-shadow:none"
+    on = "opacity:1;transform:translateY(-3px);box-shadow:0 0 0 2px #a16207,0 6px 14px rgba(0,0,0,.12)"
+    calm = "opacity:1;transform:none;box-shadow:none"
+    groups = {1: [0], 2: [1, 2, 3, 4], 3: [5], 4: [6, 7], 5: [8]}
+    for i in range(9):
+        per = {0: {0: rest, 6 + i * 8: rest, 12 + i * 8: on, 20 + i * 8: calm, 100: calm}, 6: {0: calm, 100: calm}}
+        for sc, members in groups.items():
+            if i in members:
+                j = members.index(i)
+                per[sc] = {0: rest, 5 + j * 12: rest, 14 + j * 12: on, 100: on}
+        a.animate_shared(f".a{i}", rest, per)
+    for i in range(5):
+        a.animate(6, f".b{i} i", {0: "transform:scaleY(0)", 8 + i * 6: "transform:scaleY(0)",
+                                                    25 + i * 6: "transform:scaleY(1)", 100: "transform:scaleY(1)"})
+    html = a.render()
+    return html.replace("<style>", "<style>" + (ARCH_CSS + ".cv .sumg .c i{transform-origin:bottom}")
+                        .replace(".cv", f"#{a.id}"), 1)
+
 
 
 def render_feature_grid(act, columns_min=64):

@@ -20,7 +20,6 @@ import glob
 from pathlib import Path
 
 #importer des illustrations 
-import architecture_images
 import cnn_viz
 
 
@@ -1210,7 +1209,15 @@ Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane
     
         
 
-    architecture_images.display_complete_architecture()
+    # Architecture complète : tout le parcours de l'image, avec ses vrais tenseurs
+    with st.expander("**Architecture complète - tout le parcours de votre image**", expanded=True):
+        if explorer.model is not None and current_image is not None:
+            model_input = explorer.preprocess_image(current_image)
+            arch_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.ARCH_LAYERS)
+            st.html(cnn_viz.render_architecture(explorer.model, model_input, arch_acts,
+                                                explorer.classes, explorer.class_emojis))
+        else:
+            st.info("Chargez un modèle et choisissez une image pour voir tout le parcours.")
 
 
 if __name__ == "__main__":
