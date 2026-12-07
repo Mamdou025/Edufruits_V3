@@ -110,7 +110,7 @@ BASE_CSS = """
 .cv .ctl label{cursor:pointer;user-select:none;font-size:13px;line-height:1;padding:7px 10px;
   border-radius:999px;border:1px solid #cfdcc4;background:#fff;color:var(--g)!important;white-space:nowrap}
 .cv .ctl label b{font-weight:700;margin-right:4px}
-.cv .stage{display:grid}
+.cv .stage{display:grid;grid-template-columns:minmax(0,1fr)}
 .cv .scene{grid-area:1/1;opacity:0;visibility:hidden;display:flex;flex-direction:column;align-items:center}
 .cv .row{display:flex;align-items:center;justify-content:center;gap:clamp(8px,2.5vw,28px);
   width:100%;min-height:calc(var(--tile)*1.55)}
@@ -145,8 +145,10 @@ BASE_CSS = """
   margin:10px auto 2px;min-height:3.2em}
 .cv .cap strong{color:var(--g)!important}
 .cv .ttl{font-weight:700;color:var(--g)!important;font-size:15px;margin-top:4px}
+@media (max-width:360px){.cv{--tile:48px!important;--half:24px!important}.cv .chip{max-width:58px;font-size:10px!important}
+  .cv .arrow{width:22px}.cv .row{gap:5px!important}.cv .op{min-width:44px}.cv .dim{font-size:10px}}
 @media (max-width:520px){.cv{padding:10px 8px 8px;--tile:clamp(58px,18vw,90px);--half:clamp(29px,9vw,45px)}
-  .cv .chip{max-width:70px}.cv .row{gap:8px}.cv .ctl label{font-size:12px;padding:6px 8px}
+  .cv .chip{max-width:80px}.cv .row{gap:8px}.cv .ctl label{font-size:12px;padding:6px 8px}
   .cv .chip{font-size:11px;padding:5px 6px}.cv .cap{font-size:13.5px}}
 """
 
@@ -389,7 +391,7 @@ def _conv_block(a, spec, acts, in_maps, k):
     s = a.scene("Dropout", (
         '<div class="row">'
         + _box(_half(_stack(pool, f"{tag}d1", extra=x, off=4)), "Entraînement")
-        + '<div class="op"><span class="chip">Dropout 25 %</span>'
+        + '<div class="op"><span class="chip">Dropout<br>25&nbsp;%</span>'
           '<span class="dim">entraînement ↔ prédiction</span></div>'
         + _box(_half(_stack(pool, off=4)), f"Prédiction → {spec['next']}")
         + "</div>"
@@ -476,6 +478,7 @@ BLOCK3 = {
 BLOCK1_LAYERS = ["conv2d", "batch_normalization", "conv2d_1", "max_pooling2d"]
 BLOCK2_LAYERS = ["max_pooling2d", "conv2d_2", "batch_normalization_1", "conv2d_3", "max_pooling2d_1"]
 BLOCK3_LAYERS = ["max_pooling2d_1", "conv2d_4", "batch_normalization_2", "conv2d_5", "max_pooling2d_2"]
+BLOCK4_LAYERS = ["max_pooling2d_2", "conv2d_6", "batch_normalization_3", "dropout_3"]
 
 
 def _rgb_channels(image_array):
@@ -559,6 +562,104 @@ def render_block3(image_array, acts, k=6):
         "À la fin de ce bloc, ce sera <strong>36×36 pixels</strong> : assez pour reconnaître des "
         "<strong>morceaux de forme</strong> du fruit.")
     _conv_block(a, BLOCK3, acts, in_maps, k)
+    return a.render()
+
+
+def render_block4(image_array, acts, k=6):
+    """HTML animé du Bloc 4 : une seule convolution (256 filtres), BatchNorm, Dropout, sans pooling."""
+    rgb_src, _ = _rgb_channels(image_array)
+    in_maps = _input_maps(acts["max_pooling2d_2"], k)
+    a = Anim(step_seconds=4.2)
+    more = '<span class="dim" style="position:absolute;right:-6px;bottom:-6px">×256</span>'
+
+    _receptive_scene(
+        a, rgb_src, in_maps, 36, 52, "9×9", 128,
+        "Le Bloc 4 part des 128 cartes du Bloc 3",
+        "Les cartes ne font plus que 9×9, mais chaque case « voit » déjà <strong>36×36 pixels</strong>. "
+        "Après la dernière convolution, ce sera <strong>52×52 pixels</strong> : la moitié de votre "
+        "photo. Chaque case peut alors juger un <strong>fruit presque entier</strong>.")
+
+    c = acts["conv2d_6"]
+    picks = most_active_channels(c, k)
+    conv = [feature_map_to_png(c[..., j]) for j in picks]
+    conv_shared = [feature_map_to_png(c[..., j], shared_scale(c, picks)) for j in picks]
+    bn_act = acts["batch_normalization_3"]
+    bn = [feature_map_to_png(bn_act[..., j], shared_scale(bn_act, picks)) for j in picks]
+
+    # Conv2D 256 filtres
+    s = a.scene("Conv2D", (
+        '<div class="row">'
+        + _box(_stack(in_maps, off=4, extra='<div class="kern dk1"></div>'), "9×9×128")
+        + _op("Conv2D<br>256 filtres 3×3")
+        + _box(_stack(conv, "do1", extra=more), "7×7×256")
+        + "</div>"
+        + _caption("Conv2D : 256 filtres 3×3×128",
+                   "La dernière convolution a <strong>256 filtres</strong>, chacun lisant les 128 cartes du "
+                   "Bloc 3. Ce sont les détecteurs les plus <strong>spécialisés</strong> du réseau : une "
+                   "courbe de banane, une peau d'avocat, une couleur de citron… Il ne reste que 7×7 cases.")))
+    a.animate(s, ".dk1", _scan_frames(rows=3), "linear")
+    for i in range(k):
+        a.animate(s, f".do1:nth-child({i + 1})",
+                  _reveal_frames() if i == k - 1 else _appear_frames(i, k - 1, 10, 60),
+                  "linear" if i == k - 1 else "ease-out")
+
+    # BatchNorm
+    s = a.scene("BatchNorm", (
+        '<div class="row">'
+        + _box(_stack(conv_shared), "7×7×256")
+        + _op("Batch<br>Normalization")
+        + _box(_stack(bn, "db1"), "7×7×256")
+        + "</div>"
+        + _caption("Normalisation des 256 cartes",
+                   "Une dernière fois, les cartes sont remises <strong>à la même échelle</strong>. Ici, "
+                   "<strong>pas de MaxPooling</strong> : les cartes 7×7 sont déjà assez petites, on garde "
+                   "toutes leurs cases pour l'étape suivante.")))
+    for i in range(k):
+        a.animate(s, f".db1:nth-child({i + 1})", {
+            0: "opacity:0;transform:translateX(-30px)", 20 + i * 6: "opacity:0;transform:translateX(-30px)",
+            32 + i * 6: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
+
+    # Les cartes les plus fortes (ce que la Moyenne Globale va résumer)
+    out = acts["dropout_3"]
+    means = out.reshape(-1, out.shape[-1]).mean(axis=0)
+    top = list(np.argsort(means)[::-1][:k])
+    top_scale = shared_scale(out, top)
+    tiles = "".join(
+        f'<div class="box tp" style="gap:4px"><div class="stack" style="--n:0;--tile:var(--half)">'
+        f'<img class="lay" style="--i:0" src="{feature_map_to_png(out[..., j], top_scale)}" alt=""></div>'
+        f'<span class="dim" style="text-align:center;line-height:1.3">n°{j + 1}<br>moy. {means[j]:.2f}</span>'
+        f'</div>' for j in top)
+    s = a.scene("Les plus fortes", (
+        f'<div class="row" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));'
+        f'gap:10px;justify-items:center;max-width:680px">{tiles}</div>'
+        + _caption("Les 6 cartes les plus allumées pour votre image",
+                   "Sous chaque carte : son numéro et sa <strong>valeur moyenne</strong> sur les 7×7 cases. "
+                   "Ce sont ces moyennes que l'étape suivante, la <strong>Moyenne Globale</strong>, va utiliser "
+                   "pour résumer les 256 cartes en <strong>256 nombres</strong>.")))
+    for i in range(k):
+        a.animate(s, f".tp:nth-child({i + 1})", {
+            0: "opacity:0;transform:translateY(8px)", 8 + i * 8: "opacity:0;transform:translateY(8px)",
+            18 + i * 8: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
+
+    # Dropout
+    x = (f'<div class="x dx" style="left:calc({k - 1}*4px);top:0;width:var(--tile);height:var(--tile)">✕</div>')
+    s = a.scene("Dropout", (
+        '<div class="row">'
+        + _box(_half(_stack(bn, "dd1", extra=x, off=4)), "Entraînement")
+        + '<div class="op"><span class="chip">Dropout<br>25&nbsp;%</span>'
+          '<span class="dim">entraînement ↔ prédiction</span></div>'
+        + _box(_half(_stack(bn, off=4)), "Prédiction → Moyenne")
+        + "</div>"
+        + _caption("Dropout : apprendre sans tricher",
+                   "Comme dans les autres blocs, 25 % des valeurs sont éteintes au hasard pendant "
+                   "l'<strong>entraînement</strong> seulement. Pour votre prédiction, les 256 cartes 7×7 "
+                   "passent toutes à l'étape suivante.")))
+    dim = {0: "filter:none", 25: "filter:none", 35: "filter:grayscale(1) brightness(.35)",
+           75: "filter:grayscale(1) brightness(.35)", 85: "filter:none", 100: "filter:none"}
+    for i in (k - 1, k - 3):
+        a.animate(s, f".dd1:nth-child({i + 1})", dim)
+    a.animate(s, ".dx", {0: "opacity:0", 25: "opacity:0", 35: "opacity:1", 75: "opacity:1",
+                         85: "opacity:0", 100: "opacity:0"})
     return a.render()
 
 

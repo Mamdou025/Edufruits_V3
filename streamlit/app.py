@@ -1045,19 +1045,19 @@ def main():
 **Transformation :** Passage de 128 → 256 cartes ultra-spécialisées qui capturent les signatures colorimétriques uniques, permettant une discrimination fine entre fruits similaires.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
-        st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc4.png", width=640) 
-        
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK4_LAYERS, cnn_viz.render_block4, {
+            "conv2d_6": "Conv2D · 7×7", "batch_normalization_3": "Après BatchNorm"})
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block4_results = explorer.apply_conv_filters(preprocessed_image, 4)
-            create_filter_grid(block4_results, "Exemples de filtres du Bloc 4")
-        else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-    
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution sur 128 cartes:</strong><br>
+            S(i,j,f) = ReLU( Σ<sub>c=1..128</sub> ΣΣ I(i+m,j+n,c) × K<sub>f</sub>(m,n,c) + b<sub>f</sub> )<br>
+            <strong>Dimensions:</strong> 9×9×128 → Conv 7×7×256 (pas de MaxPooling)<br>
+            <strong>Champ récepteur:</strong> 36×36 → 52×52 pixels de l'image d'origine
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 6: Global Average Pooling
     with st.expander("**Étape 6 - Moyenne Globale**", expanded=True):
         st.write(" À cette étape, nous avons 256 cartes de caractéristiques de 12×12 pixels chacune.\n\n Le Global Average Pooling calcule la **valeur moyenne** de chaque carte : il additionne tous les pixels d'une carte (144 valeurs) puis divise par 144. Cette opération transforme nos 256 cartes en exactement **256 valeurs numériques** - une par caractéristique détectée.\n\n  Peu importe où se trouve une caractéristique dans l'image, sa 'force moyenne' sera capturée de la même façon. Ces 256 nombres résument parfaitement toute l'information nécessaire pour identifier le fruit !")
