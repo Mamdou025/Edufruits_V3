@@ -11,7 +11,7 @@ from tensorflow.keras.models import load_model
 import numpy as np
 import matplotlib.pyplot as plt
 import cv2
-from PIL import Image, ImageFilter, ImageEnhance
+from PIL import Image, ImageFilter, ImageEnhance, ImageOps
 import plotly.express as px
 import plotly.graph_objects as go
 import pandas as pd
@@ -622,6 +622,111 @@ def create_filter_grid(filter_results, title):
             f'gap:12px">{tiles}</div>')
 
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Exemples cliquables : images fruits-360 (fond blanc, comme à l'entraînement) et vraies photos de téléphone
+EXAMPLES = [
+    ("🍎", "Pomme", "data/raw/fruits-360/Test/Apple Red 1/321_100.jpg", False),
+    ("🍌", "Banane", "data/raw/fruits-360/Test/Banana 1/100_100.jpg", False),
+    ("🥑", "Avocat", "data/raw/fruits-360/Test/Avocado ripe 1/100_100.jpg", False),
+    ("🥒", "Concombre", "data/raw/fruits-360/Test/Cucumber 3/r0_103_100.jpg", False),
+    ("🍋", "Citron", "data/raw/fruits-360/Test/Lemon 1/321_100.jpg", False),
+    ("🥑", "Avocat", "imagesexternes/IMG_0622.jpeg", True),
+    ("🍌", "Banane", "imagesexternes/IMG_0623.jpeg", True),
+    ("🍋", "Citron", "imagesexternes/IMG_0608.jpeg", True),
+]
+
+EXAMPLE_CSS = """
+<style>
+.st-key-exgrid [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:10px!important}
+.st-key-exgrid [data-testid="stColumn"]{flex:1 1 calc(12.5% - 10px)!important;min-width:calc(12.5% - 10px)!important;width:auto!important}
+@media (max-width:760px){.st-key-exgrid [data-testid="stColumn"]{flex:1 1 calc(25% - 10px)!important;min-width:calc(25% - 10px)!important}}
+[class*="st-key-extile_"]{position:relative;background:#fff;border:2px solid #dfe9d6;border-radius:14px;
+  padding:6px 6px 2px;gap:0!important;transition:transform .15s,border-color .15s,box-shadow .15s}
+[class*="st-key-extile_"] div{position:static!important}
+[class*="st-key-extile_"]:hover{border-color:#8fbf74;transform:translateY(-2px);box-shadow:0 6px 14px rgba(0,0,0,.08)}
+[class*="st-key-extile_"]:has(.ex-on){border-color:#a16207;box-shadow:0 0 0 2px #a16207}
+[class*="st-key-extile_"] .ex-wrap{display:block;line-height:0;margin:0 0 1rem}
+[class*="st-key-extile_"] .ex-img{position:relative!important;display:block;width:100%;aspect-ratio:1;object-fit:cover;
+  border-radius:9px;background:#f3f4f6}
+[class*="st-key-extile_"] .ex-tag{position:absolute;right:10px;top:10px;font-size:13px;line-height:1;
+  background:rgba(255,255,255,.9);border-radius:6px;padding:2px 3px}
+[class*="st-key-extile_"] .ex-on{position:absolute;left:10px;top:10px;font:700 11px/1 sans-serif;color:#fff!important;
+  background:#a16207;border-radius:6px;padding:3px 5px}
+[class*="st-key-extile_"] button{background:transparent!important;border:none!important;box-shadow:none!important;
+  min-height:0!important;padding:4px 0 2px!important;color:#284718!important;width:100%;min-width:0;overflow:hidden}
+[class*="st-key-extile_"] button div{min-width:0;max-width:100%}
+[class*="st-key-extile_"] button p{font-size:13px!important;font-weight:600;color:#284718!important;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%}
+[class*="st-key-extile_"] button::after{content:"";position:absolute;inset:0;border-radius:12px}
+[class*="st-key-extile_"] button:focus-visible::after{box-shadow:0 0 0 3px #8fbf74}
+@media (max-width:420px){[class*="st-key-extile_"] button p{font-size:11.5px!important;white-space:normal;
+  line-height:1.15;text-align:center;word-break:normal!important;overflow-wrap:normal!important}}
+@media (max-width:360px){[class*="st-key-extile_"] button p{font-size:10.5px!important}
+  [class*="st-key-extile_"]{padding:4px 4px 1px}}
+</style>
+"""
+
+
+@st.cache_data(show_spinner=False)
+def example_thumbnail(path, size=160):
+    """Vignette carrée légère d'un exemple (data URL)."""
+    img = ImageOps.exif_transpose(Image.open(REPO_ROOT / path)).convert("RGB")
+    return cnn_viz.image_to_data_url(ImageOps.fit(img, (size, size), Image.Resampling.LANCZOS))
+
+
+def _pick_example(i):
+    st.session_state.example_idx = i
+    st.session_state.image_source = "example"
+    st.session_state.upload_key = st.session_state.get("upload_key", 0) + 1   # vide le champ d'envoi
+
+
+def _uploaded():
+    key = f"upload_{st.session_state.get('upload_key', 0)}"
+    st.session_state.image_source = "upload" if st.session_state.get(key) is not None else "example"
+
+
+def choose_image():
+    """Étape 1 : galerie d'exemples cliquables + envoi de sa propre photo. Retourne (image, libellé)."""
+    st.session_state.setdefault("example_idx", 0)
+    st.session_state.setdefault("image_source", "example")
+    st.session_state.setdefault("upload_key", 0)
+    from_upload = st.session_state.image_source == "upload"
+
+    st.markdown("Toutes les étapes de la page se recalculent avec **l'image que vous choisissez ici**.")
+    st.markdown("**① Cliquez sur un exemple**")
+    st.markdown(EXAMPLE_CSS, unsafe_allow_html=True)
+    with st.container(key="exgrid"):
+        for i, (col, (emoji, name, path, phone)) in enumerate(zip(st.columns(len(EXAMPLES)), EXAMPLES)):
+            on = not from_upload and st.session_state.example_idx == i
+            with col, st.container(key=f"extile_{i}"):
+                st.markdown(f'<div class="ex-wrap"><img class="ex-img" src="{example_thumbnail(path)}" alt="{name}">'
+                            + ('<span class="ex-tag" title="Photo de téléphone">📱</span>' if phone else "")
+                            + ('<span class="ex-on">✓</span>' if on else "") + "</div>", unsafe_allow_html=True)
+                st.button(f"{emoji} {name}".replace("Concombre", "Concom\u00adbre"), key=f"expick_{i}", on_click=_pick_example, args=(i,),
+                          use_container_width=True)
+    st.caption("Les 5 premiers viennent du jeu d'entraînement (fond blanc). Les 📱 sont de vraies photos de "
+               "téléphone : plus difficiles, le réseau peut s'y tromper. Essayez le citron 📱 !")
+
+    st.markdown("**② … ou utilisez votre propre photo**")
+    uploaded = st.file_uploader(
+        "📷 Sur téléphone, appuyez sur « Browse files » pour prendre une photo ; sur ordinateur, "
+        "glissez une image ici. Formats : JPG, PNG, WEBP.",
+        type=["jpg", "jpeg", "png", "webp"], key=f"upload_{st.session_state.upload_key}",
+        on_change=_uploaded)
+    st.caption("Conseil : un seul fruit, bien centré, sur un fond uni. Le réseau ne connaît que 5 fruits : "
+               "🍎 pomme, 🍌 banane, 🥑 avocat, 🥒 concombre et 🍋 citron.")
+
+    if from_upload and uploaded is not None:
+        try:
+            return ImageOps.exif_transpose(Image.open(uploaded)), "Votre image"
+        except Exception:
+            st.error("Impossible de lire cette image. Essayez un fichier JPG ou PNG.")
+    emoji, name, path, phone = EXAMPLES[st.session_state.example_idx]
+    return (ImageOps.exif_transpose(Image.open(REPO_ROOT / path)),
+            f"Exemple : {emoji} {name}" + (" (photo 📱)" if phone else ""))
+
+
 PREVIEW_WIDTH = 260
 
 
@@ -845,42 +950,9 @@ def main():
     # Contenu principal - Une seule colonne
     # Étape 1: Upload d'image
     with st.expander("**Étape 1 - Choisir une image de fruit**", expanded=True):
-        st.write("Sélectionnez une image claire d'un fruit pour commencer l'analyse du réseau de neurones.")
-        
-        uploaded_file = st.file_uploader(
-            "",
-            type=['jpg', 'jpeg', 'png'],
-            help="Choisissez une image claire d'un fruit sur fond neutre"
-        )
-        
-        # Variables pour l'image
-        current_image = None
-        preprocessed_image = None
-        
-        if uploaded_file is not None:
-            # Image uploadée
-            current_image = Image.open(uploaded_file)
-            # Prétraitement (utilisé par les illustrations des blocs 3 et 4)
-            preprocessing_results = explorer.apply_preprocessing_filters(current_image)
-            preprocessed_image = preprocessing_results['final']
-            show_input_preview(explorer, current_image, "Votre image")
-        
-        else:
-            # Image par défaut pour démonstration
-            st.info("📸 Uploadez une image ou explorez avec l'exemple ci-dessous")
-            
-            try:
-                demo_img = Image.open(f"{image_path}pomme1.png")  # Votre image
-                current_image = demo_img
-                preprocessed_image = demo_img
-            except:
-                # Fallback si l'image n'est pas trouvée
-                demo_img = Image.new('RGB', (100, 100), color=(255, 200, 50))
-                current_image = demo_img
-                preprocessed_image = demo_img
-            
-            show_input_preview(explorer, demo_img, "Image de démonstration")
-        
+        current_image, label = choose_image()
+        show_input_preview(explorer, current_image, label)
+
         if show_formulas:
             st.markdown("""
             <div class="formula-box">
