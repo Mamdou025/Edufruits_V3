@@ -37,7 +37,7 @@ def get_activations(model, image_array, layer_names):
     key = tuple(layer_names)
     if key not in cache:
         outputs = [model.get_layer(name).output for name in layer_names]
-        cache[key] = tf.keras.Model(inputs=model.inputs, outputs=outputs)
+        cache[key] = tf.keras.Model(inputs=model.inputs[0], outputs=outputs)
     results = cache[key](image_array, training=False)
     if not isinstance(results, (list, tuple)):
         results = [results]
