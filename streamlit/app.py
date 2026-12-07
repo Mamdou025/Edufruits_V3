@@ -21,6 +21,7 @@ from pathlib import Path
 
 #importer des illustrations 
 import architecture_images
+import cnn_viz
 
 
 # Debug the path detection
@@ -870,28 +871,31 @@ def main():
         
         st.write("**Résultat :** Le bloc transforme l'image RGB en 32 cartes de caractéristiques qui \"voient\" les contours du fruit.")
         
-        # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc1.png", caption="Description de votre image", width=900) 
-        
+        if explorer.model is not None and current_image is not None:
+            model_input = explorer.preprocess_image(current_image)
+            block1_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.BLOCK1_LAYERS)
+            st.html(cnn_viz.render_block1(model_input, block1_acts))
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block1_results = explorer.apply_conv_filters(preprocessed_image, 1)
-            create_filter_grid(block1_results, "Exemples de filtres du Bloc 1")
+            st.markdown("**Les vraies cartes de caractéristiques de votre image**")
+            st.caption("Chaque vignette montre ce qu'un filtre « voit » : jaune = forte réponse, violet = aucune. "
+                       "Certains filtres restent sombres : ils cherchent un motif absent de cette image.")
+            tabs = st.tabs(["Conv2D n°1 · 98×98", "Après BatchNorm", "Conv2D n°2 · 96×96", "MaxPooling · 48×48"])
+            for tab, layer in zip(tabs, cnn_viz.BLOCK1_LAYERS):
+                with tab:
+                    st.html(cnn_viz.render_feature_grid(block1_acts[layer]))
         else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-      
-    if show_formulas:
-        st.markdown("""
-        <div class="formula-box">
-        <strong>Convolution 2D:</strong><br>
-        S(i,j) = ΣΣ I(i+m,j+n) × K(m,n)<br>
-        <strong>Dimension:</strong> 100×100×3 → 50×50×32
-        </div>
-        """, unsafe_allow_html=True)
-    
+            st.info("Le modèle n'est pas chargé : les cartes réelles ne peuvent pas être calculées.")
+
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution 2D:</strong><br>
+            S(i,j) = ΣΣ I(i+m,j+n) × K(m,n)<br>
+            <strong>Dimensions:</strong> 100×100×3 → Conv 98×98×32 → Conv 96×96×32 → MaxPool 48×48×32
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 3: Bloc Convolutionnel 2
     with st.expander("**Bloc 2 - Textures et Motifs (64 filtres)**", expanded=True):
         st.write("Le réseau détecte maintenant les textures de la peau du fruit et les motifs répétitifs.")
