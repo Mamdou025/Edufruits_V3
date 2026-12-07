@@ -562,6 +562,190 @@ def render_block3(image_array, acts, k=6):
     return a.render()
 
 
+# ----------------------------------------------------------------------------
+# Zoom sur un filtre du premier Conv2D
+# ----------------------------------------------------------------------------
+
+FILTER_CSS = """
+.cv .g3{display:grid;grid-template-columns:repeat(3,var(--cellw));gap:2px;padding:3px;border-radius:6px;background:#fff;
+  border:1px solid #dfe9d6}
+.cv .g3 span{width:var(--cellw);height:var(--cell);display:flex;align-items:center;justify-content:center;
+  font:600 var(--fs)/1 "Source Code Pro",monospace;color:#111827!important;border-radius:3px}
+.cv .gl{font-size:12px;font-weight:600;text-align:center;margin-top:3px;color:#374151!important}
+.cv .trio{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.cv .calc{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;width:100%}
+.cv .sym{font:700 22px/1 sans-serif;color:var(--g)!important}
+.cv .res{background:#fff;border:2px solid var(--g);border-radius:10px;padding:8px 12px;text-align:center;
+  font-size:13.5px;line-height:1.6;color:#1f2937!important}
+.cv .res b{font-family:"Source Code Pro",monospace;color:var(--g)!important}
+.cv .big{font:700 20px/1.2 "Source Code Pro",monospace;color:#a16207!important}
+.cv .spot{position:absolute;border:2px solid #facc15;box-shadow:0 0 0 2px rgba(0,0,0,.35);border-radius:2px}
+.cv{--cell:30px;--cellw:40px;--fs:10.5px}
+@media (max-width:520px){.cv{--cell:22px;--cellw:26px;--fs:7.6px}.cv .trio{gap:4px}.cv .g3{gap:1px;padding:2px}.cv .sym{font-size:17px}}
+"""
+
+
+def filter_patch_png(kernel_f):
+    """Filtre 3×3×3 -> petite image RGB (poids normalisés : clair = positif, sombre = négatif)."""
+    lim = max(abs(kernel_f).max(), 1e-6)
+    rgb = ((kernel_f / lim) * 0.5 + 0.5).clip(0, 1)
+    return _png_b64(Image.fromarray((rgb * 255).astype(np.uint8)))
+
+
+def render_filter_gallery(kernel, selected):
+    """Les 32 filtres appris du premier Conv2D, le filtre choisi mis en évidence."""
+    tiles = []
+    for f in range(kernel.shape[-1]):
+        on = f == selected
+        border = "3px solid #284718" if on else "1px solid #d1d5db"
+        tiles.append(
+            f'<figure style="margin:0;text-align:center"><img src="{filter_patch_png(kernel[..., f])}" '
+            f'style="width:100%;aspect-ratio:1;image-rendering:pixelated;border-radius:5px;display:block;'
+            f'outline:{border};outline-offset:1px" alt="filtre {f + 1}"><figcaption style="font-size:11px;'
+            f'margin-top:3px;color:{"#284718" if on else "#6b7280"}!important;font-weight:{700 if on else 400}">'
+            f'#{f + 1}</figcaption></figure>')
+    return ('<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:8px;'
+            f'max-width:760px">{"".join(tiles)}</div>')
+
+
+def _grid3(values, colors, label):
+    cells = "".join(f'<span style="background:{c}">{(0.0 if abs(v) < 0.005 else v):.2f}</span>'.replace("-", "−")
+                    for v, c in zip(values.flatten(), colors.flatten()))
+    return f'<div><div class="g3">{cells}</div><div class="gl">{label}</div></div>'
+
+
+def _weight_colors(w, lim):
+    out = np.empty(w.shape, dtype=object)
+    for idx, v in np.ndenumerate(w):
+        a = min(1.0, abs(v) / lim) * 0.75 + 0.08
+        out[idx] = f"rgba(34,197,94,{a:.2f})" if v >= 0 else f"rgba(192,38,211,{a:.2f})"
+    return out
+
+
+def _pixel_colors(p, ch):
+    base = [(239, 68, 68), (34, 197, 94), (59, 130, 246)][ch]
+    out = np.empty(p.shape, dtype=object)
+    for idx, v in np.ndenumerate(p):
+        out[idx] = f"rgba({base[0]},{base[1]},{base[2]},{0.12 + 0.7 * float(v):.2f})"
+    return out
+
+
+def pick_teaching_filter(image_array, fmaps):
+    """Filtre par défaut : une réponse riche (variance) dont le point le plus fort tombe sur
+    une zone contrastée (bord, fruit), pour que le calcul affiché soit parlant."""
+    best, best_score = 0, -1.0
+    for f in range(fmaps.shape[-1]):
+        fm = fmaps[..., f]
+        if fm.max() <= 0:
+            continue
+        i, j = np.unravel_index(int(np.argmax(fm)), fm.shape)
+        patch_std = float(image_array[0, i:i + 3, j:j + 3, :].std())
+        score = float(fm.std()) * patch_std
+        if score > best_score:
+            best, best_score = f, score
+    return best
+
+
+def filter_computation(image_array, kernel, bias, f, fmap):
+    """Calcul réel à la position où le filtre réagit le plus fort."""
+    i, j = np.unravel_index(int(np.argmax(fmap)), fmap.shape)
+    patch = image_array[0, i:i + 3, j:j + 3, :]
+    w = kernel[..., f]
+    z = float((patch * w).sum() + bias[f])
+    return {"i": int(i), "j": int(j), "patch": patch, "w": w, "sum": float((patch * w).sum()),
+            "bias": float(bias[f]), "z": z, "out": max(z, 0.0), "model_out": float(fmap[i, j])}
+
+
+def render_filter_zoom(image_array, kernel, bias, f, fmap):
+    """Animation en 4 étapes : le filtre, son balayage, le calcul exact, le résultat."""
+    names = ["R", "V", "B"]
+    rgb_src, _ = _rgb_channels(image_array)
+    out_src = feature_map_to_png(fmap)
+    c = filter_computation(image_array, kernel, bias, f, fmap)
+    w = c["w"]
+    lim = float(abs(kernel).max())
+    a = Anim(step_seconds=5.0)
+
+    # 1. Le filtre
+    wgrids = "".join(_grid3(w[..., ch], _weight_colors(w[..., ch], lim), f"poids {names[ch]}") for ch in range(3))
+    s = a.scene("Le filtre", (
+        '<div class="row">'
+        + _box(f'<div class="stack" style="--n:0"><img class="lay" style="--i:0" '
+               f'src="{filter_patch_png(w)}" alt=""></div>', f"filtre n°{f + 1} · 3×3×3")
+        + _op("27 poids")
+        + f'<div class="box"><div class="trio fz1">{wgrids}</div></div>'
+        + "</div>"
+        + _caption(f"Le filtre n°{f + 1} : 27 nombres appris",
+                   "Un filtre, c'est <strong>3×3 poids pour chaque couleur</strong> (rouge, vert, bleu), appris "
+                   "pendant l'entraînement. <strong style='color:#15803d'>Vert</strong> = poids positif "
+                   "(« j'aime cette couleur ici »), <strong style='color:#a21caf'>violet</strong> = poids "
+                   "négatif (« je n'aime pas »).")))
+    a.animate(s, ".fz1", {0: "opacity:0;transform:scale(.9)", 15: "opacity:0;transform:scale(.9)",
+                          35: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
+
+    # 2. Le balayage
+    s = a.scene("Il glisse", (
+        '<div class="row">'
+        + _box(f'<div class="stack" style="--n:0"><img class="lay" style="--i:0" src="{rgb_src}" alt="">'
+               f'<div class="kern fzk"></div></div>', "votre image 100×100")
+        + _op(f"filtre n°{f + 1}")
+        + _box(f'<div class="stack" style="--n:0"><img class="lay fzo" style="--i:0" src="{out_src}" alt=""></div>',
+               "carte 98×98")
+        + "</div>"
+        + _caption("Le filtre glisse sur toute l'image",
+                   "À chaque position, le filtre calcule <strong>un seul nombre</strong>, qui devient un pixel "
+                   "de la carte de droite. 98×98 positions = 98×98 pixels. Jaune = le motif du filtre est "
+                   "très présent à cet endroit.")))
+    a.animate(s, ".fzk", _scan_frames(), "linear")
+    a.animate(s, ".fzo", _reveal_frames(), "linear")
+
+    # 3. Le calcul exact à la position la plus forte
+    pgrids = "".join(_grid3(c["patch"][..., ch], _pixel_colors(c["patch"][..., ch], ch), f"pixels {names[ch]}")
+                     for ch in range(3))
+    wgrids2 = "".join(_grid3(w[..., ch], _weight_colors(w[..., ch], lim), f"poids {names[ch]}") for ch in range(3))
+    pct = lambda v: f"calc(var(--tile)*{v / 100:.3f})"
+    spot = (f'<div class="spot" style="left:{pct(c["j"])};top:{pct(c["i"])};'
+            f'width:{pct(3)};height:{pct(3)};min-width:6px;min-height:6px"></div>')
+    sign = "+" if c["bias"] >= 0 else "−"
+    relu = "positif : on le garde" if c["z"] > 0 else "négatif : ReLU le remplace par 0"
+    s = a.scene("Le calcul", (
+        '<div class="calc">'
+        + _box(f'<div class="stack" style="--n:0;--tile:calc(var(--half)*1.4)"><img class="lay" style="--i:0" '
+               f'src="{rgb_src}" alt="">{spot}</div>', f"position ({c['i']}, {c['j']})")
+        + f'<div class="trio fz2">{pgrids}</div><span class="sym fz3">×</span>'
+        + f'<div class="trio fz3">{wgrids2}</div><span class="sym fz4">=</span>'
+        + f'<div class="res fz4">Σ (pixel × poids) = <b>{c["sum"]:.3f}</b><br>'
+          f'+ biais = <b>{c["sum"]:.3f} {sign} {abs(c["bias"]):.3f}</b><br>'
+          f'= <span class="big">{c["z"]:.3f}</span><br><small>{relu}</small></div>'
+        + "</div>"
+        + _caption("Le calcul à une position (vrais nombres)",
+                   "On multiplie chacun des <strong>27 pixels</strong> sous le filtre par le poids correspondant, "
+                   "on additionne tout, on ajoute le biais, puis <strong>ReLU</strong> garde le résultat s'il est "
+                   "positif. " + (
+                       "C'est ici que ce filtre réagit <strong>le plus fort</strong> dans votre image."
+                       if c["out"] > 0 else
+                       "Ce filtre ne réagit <strong>nulle part</strong> dans votre image : toutes ses sommes sont "
+                       "négatives, donc sa carte est entièrement éteinte. Essayez un autre filtre !"))))
+    for n, (t0, t1) in enumerate([(5, 20), (25, 38), (45, 58)], start=2):
+        a.animate(s, f".fz{n}", {0: "opacity:0", t0: "opacity:0", t1: "opacity:1", 100: "opacity:1"})
+
+    # 4. Le résultat
+    s = a.scene("Résultat", (
+        '<div class="row">'
+        + _box(f'<div class="stack" style="--n:0"><img class="lay" style="--i:0" src="{rgb_src}" alt=""></div>',
+               "avant")
+        + _op(f"filtre n°{f + 1}")
+        + _box(f'<div class="stack" style="--n:0"><img class="lay" style="--i:0" src="{out_src}" alt=""></div>',
+               "après")
+        + "</div>"
+        + _caption("Ce que ce filtre fait à votre image",
+                   "Le filtre transforme la photo en une <strong>carte de réponses</strong> : il fait ressortir "
+                   "son motif et éteint le reste. Les 31 autres filtres du Bloc 1 font la même chose avec "
+                   "<strong>leurs propres poids</strong> : choisissez-en un autre ci-dessus pour comparer.")))
+    html = a.render()
+    return html.replace("<style>", "<style>" + FILTER_CSS.replace(".cv", f"#{a.id}"), 1), c
+
+
 def render_feature_grid(act, columns_min=64):
     """Grille responsive de toutes les cartes réelles d'une couche."""
     tiles = "".join(

@@ -644,6 +644,28 @@ def show_input_preview(explorer, image, label):
                  "du fruit restent bien visibles. Chaque pixel devient 3 nombres (rouge, vert, bleu) entre 0 et 1.")
 
 
+@st.fragment
+def show_filter_zoom(explorer, current_image):
+    """Section « Zoom sur un filtre » : seul ce fragment se relance quand on change de filtre."""
+    if explorer.model is None or current_image is None:
+        st.info("Le modèle n'est pas chargé : les filtres ne peuvent pas être affichés.")
+        return
+    model_input = explorer.preprocess_image(current_image)
+    kernel, bias = explorer.model.get_layer("conv2d").get_weights()
+    fmaps = cnn_viz.get_activations(explorer.model, model_input, ["conv2d"])["conv2d"]
+    default = cnn_viz.pick_teaching_filter(model_input, fmaps) + 1
+
+    st.markdown("**Les 32 filtres appris par le premier Conv2D**")
+    st.caption("Chaque carré est un filtre 3×3 vu en couleur : clair = poids positifs, sombre = poids négatifs.")
+    f = st.select_slider("Choisissez un filtre", options=list(range(1, 33)), value=default,
+                         format_func=lambda n: f"n°{n}", key="filter_zoom_choice")
+    st.html(cnn_viz.render_filter_gallery(kernel, f - 1))
+    html, _ = cnn_viz.render_filter_zoom(model_input, kernel, bias, f - 1, fmaps[..., f - 1])
+    st.html(html)
+    st.caption("Les filtres des blocs suivants ont 32 à 256 canaux d'entrée au lieu de 3 couleurs : "
+               "on ne peut plus les dessiner comme de petites images, mais ils fonctionnent exactement de la même façon.")
+
+
 def show_block_visualisation(explorer, current_image, layers, render_fn, tab_labels):
     """Animation d'un bloc + onglets avec toutes les vraies cartes de chaque couche."""
     st.markdown("####  Visualisation du processus")
@@ -870,6 +892,12 @@ def main():
             </div>
             """, unsafe_allow_html=True)
     
+    # Zoom : un filtre et ce qu'il fait à l'image
+    with st.expander("**Zoom sur un filtre - que fait-il à votre image ?**", expanded=True):
+        st.write("Avant d'entrer dans les blocs, regardons de près **un seul filtre** : ce qu'il contient, "
+                 "comment il parcourt l'image, et le calcul exact qu'il fait à chaque position.")
+        show_filter_zoom(explorer, current_image)
+
     # Étape 2: Bloc Convolutionnel 1
     with st.expander("**Bloc 1 - Détection des contours de base (32 filtres)**", expanded=True):
         st.write("Le réseau commence par détecter les formes de base comme les bords et les contours du fruit. Cette première couche convolutionnelle détecte les caractéristiques simples : bords, lignes, contours. C'est comme si le réseau apprenait à \"voir\" les formes basiques de votre fruit.")
