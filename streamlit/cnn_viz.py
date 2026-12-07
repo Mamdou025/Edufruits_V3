@@ -982,6 +982,176 @@ def render_gap(acts, k=6):
     return html.replace("<style>", "<style>" + GAP_CSS.replace(".cv", f"#{a.id}"), 1)
 
 
+# ----------------------------------------------------------------------------
+# Classification finale (couches denses + softmax)
+# ----------------------------------------------------------------------------
+
+CLASSIFIER_LAYERS = ["global_average_pooling2d", "dense", "batch_normalization_4", "dense_1",
+                     "batch_normalization_5", "dense_2"]
+
+CLS_CSS = """
+.cv .net{width:100%;max-width:620px;margin:0 auto}
+.cv .net .pane{position:relative;width:100%;aspect-ratio:600/250}
+.cv .net .pane img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cv .net .nd{position:absolute;width:clamp(10px,2.7vw,16px);aspect-ratio:1;border-radius:50%;
+  border:1.5px solid #fff;box-shadow:0 0 0 1px #cbd5c0;transform:translate(-50%,-50%)}
+.cv .net .lbls{position:relative;height:22px}
+.cv .net .lbls span{position:absolute;transform:translateX(-50%);top:4px;font-size:13px;font-weight:700;
+  white-space:nowrap;color:#284718!important}
+.cv .sm{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;width:100%;max-width:620px}
+.cv .sm .fr{font-size:15px;font-weight:600;white-space:nowrap;color:#1f2937!important}
+.cv .sm .track{height:18px;background:#eef2ea;border-radius:9px;position:relative;overflow:hidden}
+.cv .sm .bar{position:absolute;top:0;bottom:0;border-radius:9px}
+.cv .sm .num{font:600 12.5px "Source Code Pro",monospace;color:#1f2937!important;white-space:nowrap;text-align:right}
+.cv .zl{position:absolute;top:-2px;bottom:-2px;width:2px;background:#6b7280}
+.cv .win{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 26px;border-radius:16px;
+  background:#fff;border:2px solid var(--g)}
+.cv .win .em{font-size:56px;line-height:1}
+.cv .win .nm{font-size:22px;font-weight:700;color:var(--g)!important}
+.cv .win .pc{font:700 26px "Source Code Pro",monospace;color:#a16207!important}
+@media (max-width:520px){.cv .sm .fr{font-size:13px}.cv .sm .num{font-size:11px}.cv .win .em{font-size:44px}}
+"""
+
+
+def _net_svg(left_vals, right_vals, W, left_label, right_label, cls):
+    """Schéma : quelques neurones de chaque couche et les vrais poids qui les relient.
+
+    st.html retire les balises <svg> : les liaisons sont donc une image SVG (data URL)
+    et les neurones des pastilles HTML positionnées en %, animables une par une.
+    """
+    nl, nr = len(left_vals), len(right_vals)
+    w_, h_ = 600, 250
+    xl, xr = 120, 480
+    yl = [20 + i * (h_ - 40) / max(nl - 1, 1) for i in range(nl)]
+    yr = [20 + i * (h_ - 40) / max(nr - 1, 1) for i in range(nr)]
+    lim = float(np.abs(W).max()) or 1.0
+    lines = []
+    for i in range(nl):
+        for j in range(nr):
+            wv = float(W[i, j])
+            col = "#22c55e" if wv >= 0 else "#c026d3"
+            op = 0.08 + 0.7 * min(1.0, abs(wv) / lim)
+            lines.append(f"<line x1='{xl}' y1='{yl[i]:.1f}' x2='{xr}' y2='{yr[j]:.1f}' stroke='{col}' "
+                         f"stroke-opacity='{op:.2f}' stroke-width='1.2'/>")
+    svg = f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w_} {h_}'>{''.join(lines)}</svg>"
+    src = "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+    def nodes(vals, x, ys, tag):
+        lo, hi = float(min(vals.min(), 0)), float(vals.max()) or 1.0
+        out = []
+        for k, (v, y) in enumerate(zip(vals, ys)):
+            bg, _ = _viridis_css(v, lo, hi)
+            out.append(f'<i class="nd {tag}{k}" style="left:{100 * x / w_:.2f}%;top:{100 * y / h_:.2f}%;'
+                       f'background:{bg}"></i>')
+        return "".join(out)
+
+    return (f'<div class="net" role="img" aria-label="{left_label} vers {right_label}">'
+            f'<div class="pane"><img class="{cls}w" src="{src}" alt="">'
+            f'{nodes(left_vals, xl, yl, cls + "l")}{nodes(right_vals, xr, yr, cls + "r")}</div>'
+            f'<div class="lbls"><span style="left:{100 * xl / w_:.1f}%">{left_label}</span>'
+            f'<span style="left:{100 * xr / w_:.1f}%">{right_label}</span></div></div>')
+
+
+def _sample(vals, n):
+    """Indices à montrer : les plus actifs d'abord, puis d'autres répartis sur la couche."""
+    top = list(np.argsort(vals)[::-1][: n // 2])
+    rest = [int(i) for i in np.linspace(0, len(vals) - 1, n * 3).astype(int) if i not in top]
+    return sorted(top + rest[: n - len(top)])
+
+
+def render_classifier(acts, weights, classes, emojis):
+    """Animation de la classification : 256 -> 512 -> 256 -> 5 scores -> softmax -> décision."""
+    gap = acts["global_average_pooling2d"]
+    d1, d2 = acts["dense"], acts["dense_1"]
+    probs = acts["dense_2"]
+    W1, W2, (W3, b3) = weights["dense"][0], weights["dense_1"][0], weights["dense_2"]
+    logits = acts["batch_normalization_5"] @ W3 + b3
+    a = Anim(step_seconds=4.8)
+
+    # 1. 256 -> 512
+    il, ir = _sample(gap, 10), _sample(d1, 12)
+    s = a.scene("256 → 512", (
+        _net_svg(gap[il], d1[ir], W1[np.ix_(il, ir)], "256 moyennes", "512 neurones", "n1")
+        + _caption("Couche dense n°1 : 512 neurones",
+                   f"Chaque neurone est relié aux <strong>256 moyennes</strong> par un poids "
+                   f"(<strong style='color:#15803d'>vert</strong> = positif, <strong style='color:#a21caf'>violet</strong> "
+                   f"= négatif). Il fait la somme pondérée, puis ReLU. Pour votre image, "
+                   f"<strong>{int((d1 > 0).sum())} neurones sur 512</strong> s'allument. On n'en montre que quelques-uns.")))
+    a.animate(s, ".n1w", {0: "opacity:0", 10: "opacity:0", 45: "opacity:1", 100: "opacity:1"})
+    for k in range(12):
+        a.animate(s, f".n1r{k}", {0: "opacity:.15", 40 + k * 3: "opacity:.15", 50 + k * 3: "opacity:1", 100: "opacity:1"})
+
+    # 2. 512 -> 256
+    jl, jr = _sample(d1, 12), _sample(d2, 10)
+    s = a.scene("512 → 256", (
+        _net_svg(d1[jl], d2[jr], W2[np.ix_(jl, jr)], "512 neurones", "256 neurones", "n2")
+        + _caption("Couche dense n°2 : 256 neurones",
+                   f"Les combinaisons sont affinées : <strong>{int((d2 > 0).sum())} neurones sur 256</strong> "
+                   "restent allumés. Entre ces deux couches, BatchNorm et Dropout (50 %) jouent le même rôle "
+                   "que dans les blocs : stabiliser et éviter d'apprendre par cœur.")))
+    a.animate(s, ".n2w", {0: "opacity:0", 10: "opacity:0", 45: "opacity:1", 100: "opacity:1"})
+    for k in range(10):
+        a.animate(s, f".n2r{k}", {0: "opacity:.15", 40 + k * 3: "opacity:.15", 50 + k * 3: "opacity:1", 100: "opacity:1"})
+
+    # 3. Les 5 scores bruts
+    lo, hi = min(float(logits.min()), 0.0), max(float(logits.max()), 0.0)
+    span = (hi - lo) or 1.0
+    zero = 100 * (0 - lo) / span
+    rows = []
+    for c in range(len(classes)):
+        v = float(logits[c])
+        left = zero if v >= 0 else zero - 100 * abs(v) / span
+        col = "#8fbf74" if v >= 0 else "#c4b5fd"
+        origin = "left" if v >= 0 else "right"
+        num = f"{v:+.2f}".replace("-", "−")
+        rows.append(f'<span class="fr">{emojis[c]} {classes[c]}</span><div class="track">'
+                    f'<div class="bar sc{c}" style="left:{left:.1f}%;width:{100 * abs(v) / span:.1f}%;background:{col};'
+                    f'transform-origin:{origin}"></div>'
+                    f'<span class="zl" style="left:{zero:.1f}%"></span></div><span class="num">{num}</span>')
+    s = a.scene("5 scores", (
+        f'<div class="sm">{"".join(rows)}</div>'
+        + _caption("Dernière couche : un score par fruit",
+                   "La dernière couche n'a que <strong>5 neurones</strong>, un par fruit. Chacun donne un "
+                   "<strong>score</strong> : plus il est grand, plus le réseau pense à ce fruit. Ces scores "
+                   "peuvent être négatifs et ne sont pas encore des pourcentages.")))
+    for c in range(len(classes)):
+        a.animate(s, f".sc{c}", {0: "transform:scaleX(0)", 10 + c * 8: "transform:scaleX(0)",
+                                 30 + c * 8: "transform:scaleX(1)", 100: "transform:scaleX(1)"})
+
+    # 4. Softmax : scores -> pourcentages
+    rows = []
+    for c in range(len(classes)):
+        p = float(probs[c]) * 100
+        rows.append(f'<span class="fr">{emojis[c]} {classes[c]}</span><div class="track">'
+                    f'<div class="bar pb{c}" style="left:0;width:{max(p, 0.4):.1f}%;background:'
+                    f'{"#a16207" if c == int(np.argmax(probs)) else "#8fbf74"}"></div></div>'
+                    f'<span class="num">{p:.1f} %</span>')
+    s = a.scene("Softmax", (
+        f'<div class="sm">{"".join(rows)}</div>'
+        + _caption("Softmax : des scores aux pourcentages",
+                   "Softmax calcule <strong>e<sup>score</sup></strong> pour chaque fruit, puis divise par la somme : "
+                   "on obtient des pourcentages qui font <strong>100 % au total</strong>. Un petit écart de score "
+                   "devient un grand écart de pourcentage.")))
+    for c in range(len(classes)):
+        a.animate(s, f".pb{c}", {0: "transform:scaleX(0);transform-origin:left", 15: "transform:scaleX(0);transform-origin:left",
+                                 55: "transform:scaleX(1);transform-origin:left", 100: "transform:scaleX(1);transform-origin:left"})
+
+    # 5. Décision
+    best = int(np.argmax(probs))
+    second = int(np.argsort(probs)[::-1][1])
+    s = a.scene("Décision", (
+        f'<div class="row"><div class="win wn"><span class="em">{emojis[best]}</span>'
+        f'<span class="nm">{classes[best]}</span><span class="pc">{probs[best] * 100:.1f} %</span></div></div>'
+        + _caption("La décision du réseau",
+                   f"Le fruit au plus fort pourcentage l'emporte : <strong>{classes[best]}</strong>. "
+                   f"Deuxième choix : {classes[second]} ({probs[second] * 100:.1f} %). Attention : un pourcentage "
+                   "élevé veut dire que le réseau est <strong>sûr de lui</strong>, pas qu'il a forcément raison !")))
+    a.animate(s, ".wn", {0: "opacity:0;transform:scale(.7)", 15: "opacity:0;transform:scale(.7)",
+                         35: "opacity:1;transform:scale(1.06)", 45: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
+    html = a.render()
+    return html.replace("<style>", "<style>" + CLS_CSS.replace(".cv", f"#{a.id}"), 1)
+
+
 def render_feature_grid(act, columns_min=64):
     """Grille responsive de toutes les cartes réelles d'une couche."""
     tiles = "".join(

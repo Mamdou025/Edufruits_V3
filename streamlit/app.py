@@ -1136,9 +1136,9 @@ Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane
 **Ce que traite cette étape :**
 - **Combinaisons complexes** : "Rouge + rond + lisse" = forte probabilité de pomme
 - **Associations multi-caractéristiques** : "Jaune + allongé + strié" = signature banane
-- **Exclusions logiques** : Si "vert dominant" alors probabilité faible pour orange
+- **Exclusions logiques** : Si "long et vert foncé" alors probabilité faible pour citron
 - **Pondérations intelligentes** : Importance relative des couleurs vs formes selon le contexte
-- **Résolution d'ambiguïtés** : Distinguer citron vert d'avocat vert par la forme
+- **Résolution d'ambiguïtés** : Distinguer une pomme verte d'un avocat par la texture, une banane d'un citron par la forme
 - **Calibrage des certitudes** : Ajuster les probabilités selon la clarté des signaux
 - **Décision multicritères** : Synthèse finale de tous les indices visuels collectés
 - **Gestion des cas limites** : Fruits partiellement visibles ou en transition de maturité
@@ -1146,12 +1146,13 @@ Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane
 **Transformation :** Les 256 caractéristiques abstraites deviennent 5 probabilités concrètes permettant l'identification précise du fruit.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}finale.png", width=640) 
-        
+        if explorer.model is not None and current_image is not None:
+            model_input = explorer.preprocess_image(current_image)
+            cls_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.CLASSIFIER_LAYERS)
+            cls_weights = {n: explorer.model.get_layer(n).get_weights() for n in ("dense", "dense_1", "dense_2")}
+            st.html(cnn_viz.render_classifier(cls_acts, cls_weights, explorer.classes, explorer.class_emojis))
 
-        
         # Prédictions avec nouveau layout
         if current_image:
             predictions = explorer.predict_with_model(current_image)
@@ -1197,15 +1198,16 @@ Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane
                 """, unsafe_allow_html=True)
         else:
             st.info("Uploadez une image pour voir la prédiction finale")
+
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Couche dense:</strong> y = ReLU(W·x + b) &nbsp;(256 → 512 → 256)<br>
+            <strong>Fonction Softmax:</strong> P(fruit<sub>i</sub>) = e<sup>score<sub>i</sub></sup> ÷ Σ<sub>j</sub> e<sup>score<sub>j</sub></sup><br>
+            <strong>Résultat:</strong> 5 probabilités qui font 100 % au total
+            </div>
+            """, unsafe_allow_html=True)
     
-    if show_formulas:
-        st.markdown("""
-        <div class="formula-box">
-        <strong>Fonction Softmax:</strong><br>
-        P(classe_i) = exp(score_i) ÷ Σ exp(score_j)<br>
-        <strong>Résultat:</strong>Probabilités qui somment à 100%
-        </div>
-        """, unsafe_allow_html=True)
         
 
     architecture_images.display_complete_architecture()
