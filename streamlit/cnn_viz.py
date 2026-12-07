@@ -20,8 +20,6 @@ _COLORMAP = colormaps["viridis"]
 _PALETTE = (_COLORMAP(np.linspace(0, 1, 256))[:, :3] * 255).astype(np.uint8).flatten().tolist()
 _viz_ids = count()
 
-# Couches du Bloc 1, dans l'ordre du modèle entraîné
-BLOCK1_LAYERS = ["conv2d", "batch_normalization", "conv2d_1", "max_pooling2d"]
 
 
 # ----------------------------------------------------------------------------
@@ -60,6 +58,13 @@ def feature_map_to_png(fmap, scale=None):
     img.putpalette(_PALETTE)
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="WEBP", quality=90, method=6)
+    return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def image_to_data_url(img):
+    """Image PIL -> data URL WebP (vignettes légères)."""
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, format="WEBP", quality=88, method=6)
     return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
@@ -132,6 +137,8 @@ BASE_CSS = """
 .cv .kern.pool{border-color:#f97316;background:linear-gradient(#f9731630,#f9731630),
   linear-gradient(90deg,transparent 48%,#f97316 48% 52%,transparent 52%),
   linear-gradient(0deg,transparent 48%,#f97316 48% 52%,transparent 52%)}
+.cv .rf{position:absolute;left:50%;top:50%;translate:-50% -50%;border:2px solid #facc15;border-radius:3px;
+  background:rgba(250,204,21,.18);box-shadow:0 0 0 2000px rgba(0,0,0,.28)}
 .cv .x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font:700 calc(var(--tile)*.42)/1 sans-serif;color:#ef4444!important;opacity:0}
 .cv .cap{max-width:720px;text-align:center;font-size:14.5px;line-height:1.45;color:#374151!important;
@@ -293,32 +300,175 @@ def _appear_frames(k, total, start=10, end=70):
 # Bloc 1
 # ----------------------------------------------------------------------------
 
-def render_block1(image_array, acts, k=6):
-    """HTML animé du Bloc 1 à partir de l'image (1,100,100,3) et de ses activations réelles."""
+def _half(stack_html):
+    """Affiche une pile à demi-taille, centrée dans une case de taille normale."""
+    return (f'<div style="width:var(--tile);height:var(--tile);display:flex;align-items:center;'
+            f'justify-content:center"><div style="--tile:var(--half)">{stack_html}</div></div>')
+
+
+def _input_maps(act, k):
+    """Cartes d'entrée d'un bloc (= sortie du bloc précédent), même échelle de couleur."""
+    picks = most_active_channels(act, k)
+    return [feature_map_to_png(act[..., j]) for j in picks]
+
+
+def _conv_block(a, spec, acts, in_maps, k):
+    """Scènes communes d'un bloc « double convolution » :
+    Conv2D -> BatchNorm -> Conv2D -> MaxPooling -> Dropout, avec les vraies cartes."""
+    L = spec["layers"]
+    n, n_in = spec["filters"], spec["in_channels"]
+    d_in, d_c1, d_c2, d_pool = spec["dims"]
+    tag = spec["tag"]
+    more = f'<span class="dim" style="position:absolute;right:-6px;bottom:-6px">×{n}</span>'
+
+    c1 = acts[L["conv1"]]
+    picks = most_active_channels(c1, k)
+    conv1 = [feature_map_to_png(c1[..., j]) for j in picks]
+    conv1_shared = [feature_map_to_png(c1[..., j], shared_scale(c1, picks)) for j in picks]
+    bn_act = acts[L["bn"]]
+    bn = [feature_map_to_png(bn_act[..., j], shared_scale(bn_act, picks)) for j in picks]
+    c2 = acts[L["conv2"]]
+    picks2 = most_active_channels(c2, k)
+    conv2 = [feature_map_to_png(c2[..., j]) for j in picks2]
+    pool = [feature_map_to_png(acts[L["pool"]][..., j]) for j in picks2]
+    txt = spec["text"]
+
+    # Conv2D n°1
+    s = a.scene("Conv2D", (
+        '<div class="row">'
+        + _box(_stack(in_maps, off=4, extra=f'<div class="kern {tag}k1"></div>'), f"{d_in}×{n_in}")
+        + _op(f"Conv2D<br>{n} filtres 3×3")
+        + _box(_stack(conv1, f"{tag}o1", extra=more), f"{d_c1}×{n}")
+        + "</div>" + _caption(*txt["conv1"])))
+    a.animate(s, f".{tag}k1", _scan_frames(), "linear")
+    for i in range(k):
+        a.animate(s, f".{tag}o1:nth-child({i + 1})",
+                  _reveal_frames() if i == k - 1 else _appear_frames(i, k - 1, 10, 60),
+                  "linear" if i == k - 1 else "ease-out")
+
+    # BatchNormalization
+    s = a.scene("BatchNorm", (
+        '<div class="row">'
+        + _box(_stack(conv1_shared), f"{d_c1}×{n}")
+        + _op("Batch<br>Normalization")
+        + _box(_stack(bn, f"{tag}b1"), f"{d_c1}×{n}")
+        + "</div>" + _caption(*txt["bn"])))
+    for i in range(k):
+        a.animate(s, f".{tag}b1:nth-child({i + 1})", {
+            0: "opacity:0;transform:translateX(-30px)", 20 + i * 6: "opacity:0;transform:translateX(-30px)",
+            32 + i * 6: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
+
+    # Conv2D n°2
+    s = a.scene("Conv2D", (
+        '<div class="row">'
+        + _box(_stack(bn, off=5, extra=f'<div class="kern {tag}k2"></div>'), f"{d_c1}×{n}")
+        + _op(f"Conv2D<br>{n} filtres 3×3×{n}")
+        + _box(_stack(conv2, f"{tag}o2", extra=more), f"{d_c2}×{n}")
+        + "</div>" + _caption(*txt["conv2"])))
+    a.animate(s, f".{tag}k2", _scan_frames(), "linear")
+    for i in range(k):
+        a.animate(s, f".{tag}o2:nth-child({i + 1})",
+                  _reveal_frames() if i == k - 1 else _appear_frames(i, k - 1, 10, 60),
+                  "linear" if i == k - 1 else "ease-out")
+
+    # MaxPooling 2×2
+    s = a.scene("MaxPooling", (
+        '<div class="row">'
+        + _box(_stack(conv2, off=5, extra=f'<div class="kern pool {tag}k3"></div>'), f"{d_c2}×{n}")
+        + _op("MaxPooling<br>2×2")
+        + _box(_half(_stack(pool, f"{tag}p1", off=4)), f"{d_pool}×{n}")
+        + "</div>" + _caption(*txt["pool"])))
+    a.animate(s, f".{tag}k3", _scan_frames(rows=3), "linear")
+    a.animate(s, f".{tag}p1", {0: "transform:scale(2);opacity:0", 15: "transform:scale(2);opacity:.9",
+                               65: "transform:scale(1);opacity:1", 100: "transform:scale(1);opacity:1"})
+
+    # Dropout 25 %
+    j = k - 1
+    x = (f'<div class="x {tag}x" style="left:calc({j}*4px);top:0;'
+         f'width:var(--tile);height:var(--tile)">✕</div>')
+    s = a.scene("Dropout", (
+        '<div class="row">'
+        + _box(_half(_stack(pool, f"{tag}d1", extra=x, off=4)), "Entraînement")
+        + '<div class="op"><span class="chip">Dropout 25 %</span>'
+          '<span class="dim">entraînement ↔ prédiction</span></div>'
+        + _box(_half(_stack(pool, off=4)), f"Prédiction → {spec['next']}")
+        + "</div>"
+        + _caption("Dropout : apprendre sans tricher",
+                   "Pendant l'<strong>entraînement</strong>, 25 % des valeurs sont éteintes au hasard pour que "
+                   "le réseau ne dépende pas d'un seul détail. Pendant la <strong>prédiction</strong> "
+                   "(ici), tout reste allumé.")))
+    dim = {0: "filter:none", 25: "filter:none", 35: "filter:grayscale(1) brightness(.35)",
+           75: "filter:grayscale(1) brightness(.35)", 85: "filter:none", 100: "filter:none"}
+    for i in (k - 1, k - 3):
+        if i >= 0:
+            a.animate(s, f".{tag}d1:nth-child({i + 1})", dim)
+    a.animate(s, f".{tag}x", {0: "opacity:0", 25: "opacity:0", 35: "opacity:1", 75: "opacity:1",
+                              85: "opacity:0", 100: "opacity:0"})
+
+
+BLOCK1 = {
+    "tag": "a", "filters": 32, "in_channels": 3, "next": "Bloc 2",
+    "layers": {"conv1": "conv2d", "bn": "batch_normalization", "conv2": "conv2d_1", "pool": "max_pooling2d"},
+    "dims": ("100×100", "98×98", "96×96", "48×48"),
+    "text": {
+        "conv1": ("Conv2D n°1 : 32 filtres 3×3",
+                  "Chaque filtre est une petite loupe <strong>3×3</strong> qui glisse sur toute l'image. "
+                  "Là où il reconnaît son motif (un bord, un contraste…), la carte s'allume en "
+                  "<strong>jaune</strong>. Ce sont les vraies réponses du modèle à votre image."),
+        "bn": ("Normalisation : des valeurs à la même échelle",
+               "À gauche, les cartes n'ont pas la même échelle : certaines sont presque éteintes. "
+               "La normalisation les remet <strong>à la même échelle</strong> (moyenne ≈ 0, écart-type ≈ 1) : "
+               "la taille ne change pas, mais l'apprentissage devient <strong>plus stable</strong>."),
+        "conv2": ("Conv2D n°2 : combiner les contours",
+                  "Les nouveaux filtres regardent <strong>les 32 cartes à la fois</strong> : ils combinent "
+                  "les bords simples en contours plus nets. On perd 1 pixel de chaque côté : 98 → 96."),
+        "pool": ("MaxPooling : garder l'essentiel",
+                 "Dans chaque carré de <strong>2×2 pixels</strong>, on ne garde que la valeur la plus forte. "
+                 "Les cartes sont <strong>2 fois plus petites</strong> mais gardent les contours importants."),
+    },
+}
+
+BLOCK2 = {
+    "tag": "b", "filters": 64, "in_channels": 32, "next": "Bloc 3",
+    "layers": {"conv1": "conv2d_2", "bn": "batch_normalization_1", "conv2": "conv2d_3", "pool": "max_pooling2d_1"},
+    "dims": ("48×48", "46×46", "44×44", "22×22"),
+    "text": {
+        "conv1": ("Conv2D n°1 : 64 filtres 3×3×32",
+                  "Chaque filtre lit <strong>les 32 cartes du Bloc 1 en même temps</strong> et cherche des "
+                  "assemblages de contours : des <strong>textures</strong> (peau lisse, stries, petits points). "
+                  "Il y a maintenant <strong>64 filtres</strong>, deux fois plus qu'au Bloc 1."),
+        "bn": ("Normalisation des 64 cartes",
+               "Comme au Bloc 1, chaque carte est remise <strong>à la même échelle</strong> avant l'étape "
+               "suivante, pour que les 64 filtres apprennent au même rythme."),
+        "conv2": ("Conv2D n°2 : des motifs plus complets",
+                  "Le deuxième passage combine les textures entre elles : les cartes réagissent à des "
+                  "<strong>zones entières</strong> du fruit plutôt qu'à de simples traits. 46 → 44 pixels."),
+        "pool": ("MaxPooling : 44 → 22",
+                 "On garde la plus forte valeur de chaque carré 2×2 : les cartes ne font plus que "
+                 "<strong>22×22</strong>, mais chacune de leurs cases résume maintenant une zone "
+                 "de <strong>16×16 pixels</strong> de votre photo."),
+    },
+}
+
+BLOCK1_LAYERS = ["conv2d", "batch_normalization", "conv2d_1", "max_pooling2d"]
+BLOCK2_LAYERS = ["max_pooling2d", "conv2d_2", "batch_normalization_1", "conv2d_3", "max_pooling2d_1"]
+
+
+def _rgb_channels(image_array):
     img = (np.clip(image_array[0], 0, 1) * 255).astype(np.uint8)
-    rgb_src = _png_b64(Image.fromarray(img))
     channels = []
     for c, tint in enumerate([(1, .25, .25), (.25, 1, .25), (.3, .45, 1)]):
         ch = img[..., c:c + 1].astype(np.float32) * np.array(tint, dtype=np.float32)
         channels.append(_png_b64(Image.fromarray(np.clip(ch, 0, 255).astype(np.uint8))))
+    return _png_b64(Image.fromarray(img)), channels
 
-    c1 = acts["conv2d"]
-    picks = most_active_channels(c1, k)
-    conv1 = [feature_map_to_png(c1[..., j]) for j in picks]
-    bn_act = acts["batch_normalization"]
-    raw_scale = shared_scale(c1, picks)
-    conv1_shared = [feature_map_to_png(c1[..., j], raw_scale) for j in picks]
-    bn_scale = shared_scale(bn_act, picks)
-    bn = [feature_map_to_png(bn_act[..., j], bn_scale) for j in picks]
-    c2 = acts["conv2d_1"]
-    picks2 = most_active_channels(c2, k)
-    conv2 = [feature_map_to_png(c2[..., j]) for j in picks2]
-    pool = [feature_map_to_png(acts["max_pooling2d"][..., j]) for j in picks2]
 
+def render_block1(image_array, acts, k=6):
+    """HTML animé du Bloc 1 à partir de l'image (1,100,100,3) et de ses activations réelles."""
+    rgb_src, channels = _rgb_channels(image_array)
     a = Anim(step_seconds=4.2)
-    more = '<span class="dim" style="position:absolute;right:-6px;bottom:-6px">×32</span>'
 
-    # 1. Entrée : l'image se sépare en 3 canaux R, V, B
+    # Entrée : l'image se sépare en 3 canaux R, V, B
     s = a.scene("Entrée", (
         '<div class="row">'
         + _box(f'<div class="stack" style="--n:0"><img class="lay" style="--i:0" src="{rgb_src}" alt=""></div>',
@@ -335,98 +485,41 @@ def render_block1(image_array, acts, k=6):
             15 + i * 12: "transform:translate(calc(var(--i)*-14px),calc((var(--i) - 2)*-14px));opacity:1",
             40 + i * 12: "transform:none;opacity:1", 100: "transform:none;opacity:1"})
 
-    # 2. Conv2D n°1 : le filtre 3×3 balaie l'image, 32 cartes apparaissent
-    s = a.scene("Conv2D", (
-        '<div class="row">'
-        + _box(_stack(channels, off=4, extra='<div class="kern k1"></div>'), "100×100×3")
-        + _op("Conv2D<br>32 filtres 3×3")
-        + _box(_stack(conv1, "o1", extra=more), "98×98×32")
-        + "</div>"
-        + _caption("Conv2D n°1 : 32 filtres 3×3",
-                   "Chaque filtre est une petite loupe <strong>3×3</strong> qui glisse sur toute l'image. "
-                   "Là où il reconnaît son motif (un bord, un contraste…), la carte s'allume en "
-                   "<strong>jaune</strong>. Ce sont les vraies réponses du modèle à votre image.")))
-    a.animate(s, ".k1", _scan_frames(), "linear")
-    for i in range(k):
-        sel = f".o1:nth-child({i + 1})"
-        a.animate(s, sel, _reveal_frames() if i == k - 1 else _appear_frames(i, k - 1, 10, 60),
-                  "linear" if i == k - 1 else "ease-out")
+    _conv_block(a, BLOCK1, acts, channels, k)
+    return a.render()
 
-    # 3. BatchNormalization : les cartes sont recalibrées
-    s = a.scene("BatchNorm", (
-        '<div class="row">'
-        + _box(_stack(conv1_shared, "b0"), "98×98×32")
-        + _op("Batch<br>Normalization")
-        + _box(_stack(bn, "b1"), "98×98×32")
-        + "</div>"
-        + _caption("Normalisation : des valeurs à la même échelle",
-                   "À gauche, les cartes n'ont pas la même échelle : certaines sont presque éteintes. "
-                   "La normalisation les remet <strong>à la même échelle</strong> (moyenne ≈ 0, écart-type ≈ 1) : "
-                   "la taille ne change pas, mais l'apprentissage devient <strong>plus stable</strong>.")))
-    for i in range(k):
-        a.animate(s, f".b1:nth-child({i + 1})", {
-            0: "opacity:0;transform:translateX(-30px)", 20 + i * 6: "opacity:0;transform:translateX(-30px)",
-            32 + i * 6: "opacity:1;transform:none", 100: "opacity:1;transform:none"})
 
-    # 4. Conv2D n°2 : combine les 32 cartes précédentes
-    s = a.scene("Conv2D", (
+def _receptive_scene(a, rgb_src, in_maps, rf_from, rf_to, d_in, n_in, title, text):
+    """Scène d'entrée d'un bloc profond : les cartes reçues + ce que « voit » un pixel."""
+    sq = lambda px: f"calc(var(--tile)*{px / 100:.3f})"
+    s = a.scene("Entrée", (
         '<div class="row">'
-        + _box(_stack(bn, off=5, extra='<div class="kern k2"></div>'), "98×98×32")
-        + _op("Conv2D<br>32 filtres 3×3×32")
-        + _box(_stack(conv2, "o2", extra=more), "96×96×32")
-        + "</div>"
-        + _caption("Conv2D n°2 : combiner les contours",
-                   "Les nouveaux filtres regardent <strong>les 32 cartes à la fois</strong> : ils combinent "
-                   "les bords simples en contours plus nets. On perd 1 pixel de chaque côté : 98 → 96.")))
-    a.animate(s, ".k2", _scan_frames(), "linear")
-    for i in range(k):
-        sel = f".o2:nth-child({i + 1})"
-        a.animate(s, sel, _reveal_frames() if i == k - 1 else _appear_frames(i, k - 1, 10, 60),
-                  "linear" if i == k - 1 else "ease-out")
+        + _box(_stack(in_maps, off=4), f"{d_in}×{n_in}")
+        + _op("1 case =")
+        + _box(f'<div class="stack" style="--n:0;overflow:hidden;border-radius:6px">'
+               f'<img class="lay" style="--i:0" src="{rgb_src}" alt=""><div class="rf"></div></div>',
+               f"{rf_from}×{rf_from} → {rf_to}×{rf_to} px")
+        + "</div>" + _caption(title, text)))
+    a.animate(s, ".rf", {
+        0: f"width:{sq(rf_from)};height:{sq(rf_from)};opacity:0",
+        12: f"width:{sq(rf_from)};height:{sq(rf_from)};opacity:1",
+        30: f"width:{sq(rf_from)};height:{sq(rf_from)};opacity:1",
+        70: f"width:{sq(rf_to)};height:{sq(rf_to)};opacity:1",
+        100: f"width:{sq(rf_to)};height:{sq(rf_to)};opacity:1"})
 
-    # 5. MaxPooling 2×2 : les cartes rétrécissent de moitié
-    s = a.scene("MaxPooling", (
-        '<div class="row">'
-        + _box(_stack(conv2, off=5, extra='<div class="kern pool k3"></div>'), "96×96×32")
-        + _op("MaxPooling<br>2×2")
-        + _box(f'<div style="width:var(--tile);height:var(--tile);display:flex;align-items:center;'
-               f'justify-content:center"><div style="--tile:var(--half)">{_stack(pool, "p1", off=4)}</div></div>', "48×48×32")
-        + "</div>"
-        + _caption("MaxPooling : garder l'essentiel",
-                   "Dans chaque carré de <strong>2×2 pixels</strong>, on ne garde que la valeur la plus forte. "
-                   "Les cartes sont <strong>2 fois plus petites</strong> mais gardent les contours importants.")))
-    a.animate(s, ".k3", _scan_frames(rows=3), "linear")
-    a.animate(s, ".p1", {0: "transform:scale(2);opacity:0", 15: "transform:scale(2);opacity:.9",
-                         65: "transform:scale(1);opacity:1", 100: "transform:scale(1);opacity:1"})
 
-    # 6. Dropout : 25 % des neurones éteints pendant l'entraînement
-    drop = [k - 1, k - 3] if k >= 3 else [k - 1]
-    xs = "".join(f'<div class="x xd{j}" style="left:calc({j}*4px);top:calc(({k - 1} - {j})*4px);'
-                 f'width:var(--tile);height:var(--tile)">✕</div>' for j in drop[:1])
-    s = a.scene("Dropout", (
-        '<div class="row">'
-        + _box(f'<div style="width:var(--tile);height:var(--tile);display:flex;align-items:center;'
-               f'justify-content:center"><div style="--tile:var(--half)">{_stack(pool, "d1", extra=xs, off=4)}</div></div>',
-               "Entraînement")
-        + '<div class="op"><span class="chip">Dropout 25 %</span>'
-          '<span class="dim">entraînement ↔ prédiction</span></div>'
-        + _box(f'<div style="width:var(--tile);height:var(--tile);display:flex;align-items:center;'
-               f'justify-content:center"><div style="--tile:var(--half)">{_stack(pool, off=4)}</div></div>',
-               "Prédiction → Bloc 2")
-        + "</div>"
-        + _caption("Dropout : apprendre sans tricher",
-                   "Pendant l'<strong>entraînement</strong>, 25 % des valeurs sont éteintes au hasard pour que "
-                   "le réseau ne dépende pas d'un seul détail. Pendant la <strong>prédiction</strong> "
-                   "(ici), tout reste allumé.")))
-    for j in drop:
-        a.animate(s, f".d1:nth-child({j + 1})", {0: "filter:none", 25: "filter:none",
-                                                 35: "filter:grayscale(1) brightness(.35)",
-                                                 75: "filter:grayscale(1) brightness(.35)", 85: "filter:none",
-                                                 100: "filter:none"})
-        if j != drop[0]:
-            continue
-        a.animate(s, f".xd{j}", {0: "opacity:0", 25: "opacity:0", 35: "opacity:1", 75: "opacity:1",
-                                 85: "opacity:0", 100: "opacity:0"})
+def render_block2(image_array, acts, k=6):
+    """HTML animé du Bloc 2 : il part des 32 cartes 48×48 produites par le Bloc 1."""
+    rgb_src, _ = _rgb_channels(image_array)
+    in_maps = _input_maps(acts["max_pooling2d"], k)
+    a = Anim(step_seconds=4.2)
+    _receptive_scene(
+        a, rgb_src, in_maps, 6, 16, "48×48", 32,
+        "Le Bloc 2 part des 32 cartes du Bloc 1",
+        "Les cartes sont plus petites (48×48), mais chaque case « voit » déjà un carré de "
+        "<strong>6×6 pixels</strong> de votre photo. À la fin de ce bloc, ce sera "
+        "<strong>16×16 pixels</strong> : le réseau passe des contours aux <strong>textures</strong>.")
+    _conv_block(a, BLOCK2, acts, in_maps, k)
     return a.render()
 
 

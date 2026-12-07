@@ -606,25 +606,62 @@ class EduFruitExplorer:
         return predictions
 
 def create_filter_grid(filter_results, title):
-    """Créer une grille de visualisation des filtres"""
+    """Grille compacte de vignettes (même style que les cartes réelles des blocs 1 et 2)."""
     st.markdown(f"**{title}**")
-    
+
     if not filter_results:
         st.warning("Aucun filtre à afficher - uploadez une image pour voir les transformations")
         return
-    
-    # Créer une grille 2x2 ou 2x3 selon le nombre de filtres
-    num_filters = len(filter_results)
-    if num_filters <= 4:
-        cols = st.columns(2)
-        for i, (name, img) in enumerate(filter_results.items()):
-            with cols[i % 2]:
-                st.image(img, caption=name, use_container_width=True)
-    else:
-        cols = st.columns(3)
-        for i, (name, img) in enumerate(filter_results.items()):
-            with cols[i % 3]:
-                st.image(img, caption=name, use_container_width=True)
+
+    tiles = "".join(
+        f'<figure style="margin:0;text-align:center">'
+        f'<img src="{cnn_viz.image_to_data_url(img)}" style="width:100%;aspect-ratio:1;object-fit:cover;'
+        f'border-radius:6px;display:block;image-rendering:pixelated" alt="{name}">'
+        f'<figcaption style="font-size:12px;color:#6b7280;margin-top:4px">{name}</figcaption></figure>'
+        for name, img in filter_results.items())
+    st.html(f'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,160px));'
+            f'gap:12px">{tiles}</div>')
+
+
+PREVIEW_WIDTH = 260
+
+
+def show_input_preview(explorer, image, label):
+    """Image d'origine + l'image 100×100 réellement donnée au modèle, à taille raisonnable."""
+    model_view = Image.fromarray((explorer.preprocess_image(image)[0] * 255).astype(np.uint8))
+    model_view = model_view.resize((PREVIEW_WIDTH, PREVIEW_WIDTH), Image.Resampling.NEAREST)
+    col1, col2, col3 = st.columns([1, 1, 1.3])
+    with col1:
+        st.markdown(f"**{label}**")
+        st.image(image, width=PREVIEW_WIDTH)
+    with col2:
+        st.markdown("**Ce que voit le modèle**")
+        st.image(model_view, width=PREVIEW_WIDTH)
+    with col3:
+        st.markdown("**Pourquoi 100×100 ?**")
+        st.write("Le modèle a été entraîné sur des images de **100×100 pixels**. Votre photo est donc "
+                 "réduite à cette taille : les petits détails disparaissent, mais la forme et les couleurs "
+                 "du fruit restent bien visibles. Chaque pixel devient 3 nombres (rouge, vert, bleu) entre 0 et 1.")
+
+
+def show_block_visualisation(explorer, current_image, layers, render_fn, tab_labels):
+    """Animation d'un bloc + onglets avec toutes les vraies cartes de chaque couche."""
+    st.markdown("####  Visualisation du processus")
+    if explorer.model is None or current_image is None:
+        st.info("Le modèle n'est pas chargé : les cartes réelles ne peuvent pas être calculées.")
+        return
+    model_input = explorer.preprocess_image(current_image)
+    acts = cnn_viz.get_activations(explorer.model, model_input, layers)
+    st.html(render_fn(model_input, acts))
+
+    st.markdown("**Les vraies cartes de caractéristiques de votre image**")
+    st.caption("Chaque vignette montre ce qu'un filtre « voit » : jaune = forte réponse, violet = aucune. "
+               "Certains filtres restent sombres : ils cherchent un motif absent de cette image.")
+    shown = [l for l in layers if l in tab_labels]
+    for tab, layer in zip(st.tabs([tab_labels[l] for l in shown]), shown):
+        with tab:
+            st.html(cnn_viz.render_feature_grid(acts[layer]))
+
 
 def main():
     # Titre principal
@@ -802,19 +839,10 @@ def main():
         if uploaded_file is not None:
             # Image uploadée
             current_image = Image.open(uploaded_file)
-            col_img1, col_img2 = st.columns(2)
-            
-            with col_img1:
-                st.markdown("**Image originale**")
-                st.image(current_image, caption="Votre image", use_container_width=True)
-            
-            # Prétraitement
+            # Prétraitement (utilisé par les illustrations des blocs 3 et 4)
             preprocessing_results = explorer.apply_preprocessing_filters(current_image)
             preprocessed_image = preprocessing_results['final']
-            
-            with col_img2:
-                st.markdown("**Image prétraitée (100×100)**")
-                st.image(preprocessed_image, caption="Prête pour l'IA", use_container_width=True)
+            show_input_preview(explorer, current_image, "Votre image")
         
         else:
             # Image par défaut pour démonstration
@@ -830,13 +858,7 @@ def main():
                 current_image = demo_img
                 preprocessed_image = demo_img
             
-            col_demo1, col_demo2 = st.columns(2)
-            with col_demo1:
-                st.markdown("**Image de démonstration**")
-                st.image(demo_img, caption="Exemple (couleur banane)", use_container_width=True)
-            with col_demo2:
-                st.markdown("**Prêt pour analyse**")
-                st.image(demo_img, caption="Format 100×100", use_container_width=True)
+            show_input_preview(explorer, demo_img, "Image de démonstration")
         
         if show_formulas:
             st.markdown("""
@@ -871,21 +893,9 @@ def main():
         
         st.write("**Résultat :** Le bloc transforme l'image RGB en 32 cartes de caractéristiques qui \"voient\" les contours du fruit.")
         
-        st.markdown("####  Visualisation du processus")
-        if explorer.model is not None and current_image is not None:
-            model_input = explorer.preprocess_image(current_image)
-            block1_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.BLOCK1_LAYERS)
-            st.html(cnn_viz.render_block1(model_input, block1_acts))
-
-            st.markdown("**Les vraies cartes de caractéristiques de votre image**")
-            st.caption("Chaque vignette montre ce qu'un filtre « voit » : jaune = forte réponse, violet = aucune. "
-                       "Certains filtres restent sombres : ils cherchent un motif absent de cette image.")
-            tabs = st.tabs(["Conv2D n°1 · 98×98", "Après BatchNorm", "Conv2D n°2 · 96×96", "MaxPooling · 48×48"])
-            for tab, layer in zip(tabs, cnn_viz.BLOCK1_LAYERS):
-                with tab:
-                    st.html(cnn_viz.render_feature_grid(block1_acts[layer]))
-        else:
-            st.info("Le modèle n'est pas chargé : les cartes réelles ne peuvent pas être calculées.")
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK1_LAYERS, cnn_viz.render_block1, {
+            "conv2d": "Conv2D n°1 · 98×98", "batch_normalization": "Après BatchNorm",
+            "conv2d_1": "Conv2D n°2 · 96×96", "max_pooling2d": "MaxPooling · 48×48"})
 
         if show_formulas:
             st.markdown("""
@@ -922,19 +932,20 @@ def main():
 **Transformation :** L'image passe de 32 → 64 cartes de caractéristiques, doublant la capacité d'analyse des textures tout en réduisant la taille spatiale pour se concentrer sur l'essentiel.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
-        st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc2.png", caption="Description de votre image", width=900) 
-        
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK2_LAYERS, cnn_viz.render_block2, {
+            "conv2d_2": "Conv2D n°1 · 46×46", "batch_normalization_1": "Après BatchNorm",
+            "conv2d_3": "Conv2D n°2 · 44×44", "max_pooling2d_1": "MaxPooling · 22×22"})
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block2_results = explorer.apply_conv_filters(preprocessed_image, 2)
-            create_filter_grid(block2_results, "Exemples de filtres du Bloc 2")
-        else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-    
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution sur 32 cartes:</strong><br>
+            S(i,j,f) = ReLU( Σ<sub>c=1..32</sub> ΣΣ I(i+m,j+n,c) × K<sub>f</sub>(m,n,c) + b<sub>f</sub> )<br>
+            <strong>Dimensions:</strong> 48×48×32 → Conv 46×46×64 → Conv 44×44×64 → MaxPool 22×22×64<br>
+            <strong>Champ récepteur:</strong> 6×6 → 16×16 pixels de l'image d'origine
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 4: Bloc Convolutionnel 3
     with st.expander("**Bloc 3 - Formes Complexes (128 filtres)**", expanded=True):
         st.write("Reconnaissance de formes plus complexes et spécifiques à chaque type de fruit.")
@@ -965,7 +976,7 @@ def main():
         
         # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc3.png", caption="Description de votre image", width=900) 
+        st.image(f"{image_path}bloc3.png", width=640) 
         
 
         
@@ -1007,7 +1018,7 @@ def main():
         
         # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc4.png", caption="Description de votre image", width=900) 
+        st.image(f"{image_path}bloc4.png", width=640) 
         
 
         
@@ -1036,7 +1047,7 @@ def main():
         
         # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}moyenne.png", caption="Description de votre image", width=900) 
+        st.image(f"{image_path}moyenne.png", width=640) 
         
 
         
@@ -1104,7 +1115,7 @@ def main():
         
         # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}finale.png", caption="Description de votre image", width=900) 
+        st.image(f"{image_path}finale.png", width=640) 
         
 
         
