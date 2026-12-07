@@ -450,8 +450,32 @@ BLOCK2 = {
     },
 }
 
+BLOCK3 = {
+    "tag": "c", "filters": 128, "in_channels": 64, "next": "Bloc 4",
+    "layers": {"conv1": "conv2d_4", "bn": "batch_normalization_2", "conv2": "conv2d_5", "pool": "max_pooling2d_2"},
+    "dims": ("22×22", "20×20", "18×18", "9×9"),
+    "text": {
+        "conv1": ("Conv2D n°1 : 128 filtres 3×3×64",
+                  "Chaque filtre combine les <strong>64 cartes de textures</strong> du Bloc 2. Une seule case "
+                  "couvre maintenant un large morceau du fruit : les filtres réagissent à des "
+                  "<strong>parties de forme</strong> (un bord arrondi, une extrémité, la queue)."),
+        "bn": ("Normalisation des 128 cartes",
+               "Avec 128 filtres en parallèle, garder les valeurs <strong>à la même échelle</strong> est "
+               "encore plus important pour que l'apprentissage reste stable."),
+        "conv2": ("Conv2D n°2 : assembler la silhouette",
+                  "Le deuxième passage relie ces morceaux : les cartes s'allument sur la "
+                  "<strong>silhouette</strong> du fruit (ronde, allongée, ovale) plutôt que sur des détails. "
+                  "Les cartes sont petites (18×18) : chaque carré visible est un « gros pixel »."),
+        "pool": ("MaxPooling : 18 → 9",
+                 "Il ne reste que <strong>9×9</strong> cases par carte, mais chacune résume une zone de "
+                 "<strong>36×36 pixels</strong>, plus d'un tiers de votre photo : le réseau raisonne "
+                 "maintenant sur la <strong>forme globale</strong>."),
+    },
+}
+
 BLOCK1_LAYERS = ["conv2d", "batch_normalization", "conv2d_1", "max_pooling2d"]
 BLOCK2_LAYERS = ["max_pooling2d", "conv2d_2", "batch_normalization_1", "conv2d_3", "max_pooling2d_1"]
+BLOCK3_LAYERS = ["max_pooling2d_1", "conv2d_4", "batch_normalization_2", "conv2d_5", "max_pooling2d_2"]
 
 
 def _rgb_channels(image_array):
@@ -520,6 +544,21 @@ def render_block2(image_array, acts, k=6):
         "<strong>6×6 pixels</strong> de votre photo. À la fin de ce bloc, ce sera "
         "<strong>16×16 pixels</strong> : le réseau passe des contours aux <strong>textures</strong>.")
     _conv_block(a, BLOCK2, acts, in_maps, k)
+    return a.render()
+
+
+def render_block3(image_array, acts, k=6):
+    """HTML animé du Bloc 3 : il part des 64 cartes 22×22 produites par le Bloc 2."""
+    rgb_src, _ = _rgb_channels(image_array)
+    in_maps = _input_maps(acts["max_pooling2d_1"], k)
+    a = Anim(step_seconds=4.2)
+    _receptive_scene(
+        a, rgb_src, in_maps, 16, 36, "22×22", 64,
+        "Le Bloc 3 part des 64 cartes du Bloc 2",
+        "Chaque case des cartes 22×22 « voit » un carré de <strong>16×16 pixels</strong> de votre photo. "
+        "À la fin de ce bloc, ce sera <strong>36×36 pixels</strong> : assez pour reconnaître des "
+        "<strong>morceaux de forme</strong> du fruit.")
+    _conv_block(a, BLOCK3, acts, in_maps, k)
     return a.render()
 
 

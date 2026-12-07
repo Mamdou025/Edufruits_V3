@@ -974,19 +974,20 @@ def main():
 **Transformation :** L'image évolue de 64 → 128 cartes de caractéristiques, doublant la capacité d'analyse des formes tout en se concentrant sur les aspects géométriques essentiels.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
-        st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc3.png", width=640) 
-        
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK3_LAYERS, cnn_viz.render_block3, {
+            "conv2d_4": "Conv2D n°1 · 20×20", "batch_normalization_2": "Après BatchNorm",
+            "conv2d_5": "Conv2D n°2 · 18×18", "max_pooling2d_2": "MaxPooling · 9×9"})
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block3_results = explorer.apply_conv_filters(preprocessed_image, 3)
-            create_filter_grid(block3_results, "Exemples de filtres du Bloc 3")
-        else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-    
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution sur 64 cartes:</strong><br>
+            S(i,j,f) = ReLU( Σ<sub>c=1..64</sub> ΣΣ I(i+m,j+n,c) × K<sub>f</sub>(m,n,c) + b<sub>f</sub> )<br>
+            <strong>Dimensions:</strong> 22×22×64 → Conv 20×20×128 → Conv 18×18×128 → MaxPool 9×9×128<br>
+            <strong>Champ récepteur:</strong> 16×16 → 36×36 pixels de l'image d'origine
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 5: Bloc Convolutionnel 4
     with st.expander("**Bloc 4 - Caractéristiques Spécialisées (256 filtres)**", expanded=True):
         st.write("Détection des caractéristiques très spécifiques qui permettent de distinguer chaque fruit.")
