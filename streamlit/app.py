@@ -16,6 +16,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import pandas as pd
 import os
+import re
 import glob
 from pathlib import Path
 
@@ -41,7 +42,7 @@ st.set_page_config(
     page_title="EduFruit V3 - Explorateur CNN",
     page_icon="🍎",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="auto"
 )
 
 # Appliquer les styles CSS
@@ -219,6 +220,7 @@ class EduFruitExplorer:
                 
                 if latest_best_model_path:
                     self.model = self.load_model(latest_best_model_path)
+                    self.model_name = Path(latest_best_model_path).name
                     if self.model:
                         st.success(f" Modèle 'best' chargé automatiquement: {os.path.basename(latest_best_model_path)}")
                         return True
@@ -246,6 +248,7 @@ class EduFruitExplorer:
                     return False
                 
                 self.model = self.load_model(latest_model_path)
+                self.model_name = Path(latest_model_path).name
                 if self.model:
                     st.info(f"📁 Modèle alternatif chargé: {os.path.basename(latest_model_path)}")
                     return True
@@ -805,148 +808,64 @@ def main():
     
     explorer = st.session_state.explorer
     
-    # Sidebar enrichie
+    # Barre latérale : options d'affichage, modèle utilisé, rappel de l'architecture
     with st.sidebar:
-        st.markdown("###  Paramètres & Informations")
-        
-        # Chargement du modèle
-        st.markdown("####  Modèle")
-        
-        # Auto-chargement au premier démarrage - MODIFIÉ pour charger seulement les modèles "best"
+        # Auto-chargement du dernier modèle « best » au premier démarrage
         if 'model_auto_loaded' not in st.session_state:
             st.session_state.model_auto_loaded = True
-            with st.spinner(" Recherche et chargement du dernier modèle 'best'..."):
+            with st.spinner("Chargement du modèle..."):
                 if explorer.auto_load_latest_best_model():
                     st.session_state.model_loaded = True
                     st.rerun()
-        
-        available_models = explorer.list_available_models()
-        
-        if available_models:
-            # Compter les modèles "best"
-            best_models_count = len([m for m in available_models if "best" in m.lower()])
-            total_models_count = len(available_models)
-            
-            if best_models_count > 0:
-                st.success(f" {best_models_count} modèle(s) 'best' trouvé(s) ({total_models_count} total)")
-            else:
-                st.info(f"📁 {total_models_count} modèle(s) trouvé(s) (aucun 'best')")
-            
-            selected_model = st.selectbox(
-                "Choisir un modèle différent:",
-                available_models,
-                help="Les modèles 'best' sont affichés en premier, puis les autres par date"
-            )
-            
-            model_path = str(explorer.models_dir / selected_model)
-            
-            if st.button(" Charger ce modèle"):
-                with st.spinner("Chargement..."):
-                    explorer.model = explorer.load_model(model_path)
-                    if explorer.model:
-                        st.session_state.model_loaded = True
-                        st.rerun()
-                        
-        else:
-            st.error("❌ Aucun modèle (.h5) trouvé dans le dossier models/")
-            st.info(f"📁 Dossier recherché: {explorer.models_dir}")
-        
-        # Informations sur le modèle
-        if explorer.model:
-            total_params = explorer.model.count_params()
-            st.info(f"**Paramètres:** {total_params:,}")
-            st.info(f"**Classes:** {len(explorer.classes)}")
-        else:
-            st.markdown("#### En attente")
-            st.info("Prédictions simulées activées")
-        
-        # Options d'affichage
-        show_formulas = st.checkbox("Afficher les formules mathématiques", value=False)
-        show_detailed_process = st.checkbox("Afficher le processus détaillé", value=False)
-        
-        st.markdown("---")
 
-        st.markdown("""
-              <div class="info-box">
-                    <h4> Types de modèles</h4>
-                       <ul>
-                           <li><strong> "best"</strong> - Meilleure performance sur validation</li>
-                           <li><strong> "final"</strong> - État final de l'entraînement</li>
-                        </ul>
-                 </div>
-            """, unsafe_allow_html=True)
-        with st.expander("ℹ️ Pourquoi deux modèles différents ?"):
-             st.markdown("""
-        **Modèle "best" (recommandé) :**
-        - Sauvegardé automatiquement quand la performance est maximale
-        - Peut provenir de l'époque 25, 30, ou n'importe quand durant l'entraînement
-        - **Meilleure généralisation** sur de nouvelles images
-        - Évite le surapprentissage tardif
-        
-        **Modèle "final" :**
-        - Sauvegardé à la toute fin de l'entraînement (époque finale)
-        - Peut avoir des performances légèrement inférieures
-        - Utile pour l'analyse et la recherche
-        - Archive complète du processus d'entraînement
-        
-        **💡 Conseil :** Utilisez toujours le modèle "best" pour les prédictions réelles !
-        """)
-             
-        st.markdown("""
-        <div class="warning-box">
-            <h4> Détails Techniques</h4>
-            <ul>
-                <li><strong>Taille d'entrée:</strong> 100×100 pixels</li>
-                <li><strong>4 blocs convolutionnels</strong></li>
-                <li><strong>Filtres:</strong> 32→64→128→256</li>
-                <li><strong>Régularisation:</strong> Dropout, BatchNorm</li>
-                <li><strong>Classification:</strong> 5 classes de fruits</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)     
-        # Informations éducatives (déplacées de la colonne droite)
-        st.markdown("""
-        <div class="info-box">
-            <h4> Comment ça marche?</h4>
-            <p>Un réseau de neurones convolutionnel (CNN) analyse l'image étape par étape:</p>
-            <ol>
-                <li><strong>Détection des bords</strong> - Contours du fruit</li>
-                <li><strong>Textures</strong> - Peau lisse/rugueuse</li>
-                <li><strong>Formes</strong> - Rond, allongé, etc.</li>
-                <li><strong>Couleurs</strong> - Rouge, jaune, vert</li>
-                <li><strong>Classification</strong> - Décision finale</li>
-            </ol>
-        </div>
-        """, unsafe_allow_html=True)
-        
-        # Conseils d'utilisation
-        st.markdown("""
-        <div class="success-box">
-            <h4> Conseils pour de meilleurs résultats</h4>
-            <ul>
-                <li><strong>Image claire</strong> - Bonne résolution</li>
-                <li><strong>Fruit centré</strong> - Bien visible</li>
-                <li><strong>Fond neutre</strong> - Pas de distractions</li>
-                <li><strong>Éclairage uniforme</strong> - Éviter les ombres</li>
-                <li><strong>Un seul fruit</strong> - Pas de mélanges</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
-        
-        # Fruits supportés
-        st.markdown("""
-        <div class="info-box">
-            <h4> Fruits supportés par EduFruit V3</h4>
-            <ul>
-                <li>🍎 <strong>Pommes</strong> - Toutes variétés</li>
-                <li>🍌 <strong>Bananes</strong> - Mûres ou vertes</li>
-                <li>🥑 <strong>Avocats</strong> - Différents stades</li>
-                <li>🥒 <strong>Concombres</strong> - Formes diverses</li>
-                <li>🍋 <strong>Citrons</strong> - Meyer et classiques</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
-    
+        st.markdown("### Affichage")
+        show_formulas = st.toggle("Formules mathématiques", value=False,
+                                  help="Ajoute les formules exactes de chaque étape.")
+        show_detailed_process = st.toggle("Explications détaillées", value=False,
+                                          help="Ajoute le détail des calculs sous chaque bloc.")
+
+        st.markdown("### Modèle")
+        if explorer.model:
+            name = getattr(explorer, "model_name", None) or ""
+            m = re.match(r"edufruit_(best|final)_(\d{4})(\d{2})(\d{2})", name)
+            if m:
+                name = f"Modèle « {m[1]} » du {m[4]}/{m[3]}/{m[2]}"
+            st.markdown(f"✅ **{name or 'Modèle chargé'}**  \n"
+                        f"{explorer.model.count_params():,} paramètres · {len(explorer.classes)} fruits"
+                        .replace(",", "\u202f"))
+        else:
+            st.warning("Aucun modèle chargé : prédictions simulées.")
+
+        with st.expander("Options avancées"):
+            available_models = explorer.list_available_models()
+            if available_models:
+                selected_model = st.selectbox(
+                    "Changer de modèle", available_models,
+                    help="Les modèles « best » sont listés en premier, puis les autres par date.")
+                if st.button("Charger ce modèle", use_container_width=True):
+                    with st.spinner("Chargement..."):
+                        explorer.model = explorer.load_model(str(explorer.models_dir / selected_model))
+                        explorer.model_name = selected_model
+                        if explorer.model:
+                            st.session_state.model_loaded = True
+                            st.rerun()
+            else:
+                st.error(f"Aucun modèle (.h5) trouvé dans {explorer.models_dir}")
+            st.markdown(
+                "**« best » ou « final » ?**  \n"
+                "« best » est sauvegardé quand le score de validation est le meilleur : il reconnaît mieux "
+                "les nouvelles images. « final » est l'état à la toute fin de l'entraînement, gardé pour "
+                "l'analyse. Utilisez « best » pour les prédictions.")
+
+        st.markdown("### Le réseau en bref")
+        st.markdown(
+            "- **Entrée** : image 100×100, 3 couleurs\n"
+            "- **4 blocs** de convolution : 32 → 64 → 128 → 256 filtres\n"
+            "- **Moyenne globale** : 256 nombres\n"
+            "- **Couches denses** : 512 → 256 → 5\n"
+            "- **Sortie** : 🍎 🍌 🥑 🥒 🍋\n"
+            "- **Régularisation** : BatchNorm et Dropout")
+
     # Contenu principal - Une seule colonne
     # Étape 1: Upload d'image
     with st.expander("**Étape 1 - Choisir une image de fruit**", expanded=True):

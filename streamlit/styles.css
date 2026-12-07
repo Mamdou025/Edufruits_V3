@@ -8,24 +8,6 @@
 }
 
 
-.st-emotion-cache-1lqf7hx {
-    background-color: rgb(235, 235, 241);
-    border-color: #000000;
- 
-
-}
-.st-emotion-cache-1ort0lt {
-    font-family: "Source Sans", sans-serif;
-    font-size: 2rem;
-    color: inherit;
-}
-
-.st-emotion-cache-umot6g {
-
-    background-color: rgb(43, 44, 54);
-    border: 1px solid rgb(0 0 0);
-}
-
 .stApp {
     background-color: #FEFEFE;
     color: #000000;
@@ -49,33 +31,9 @@
     margin: 0 !important;
 }
 
-.st-bt{
-    background-color: rgb(255, 255, 255);
-}
-.st-bx {
-    background-color: rgb(255 255 255);
-}
-.st-emotion-cache-umot6g {
-
-    background-color: #ffffff;
-}
-.st-emotion-cache-c8ta4l {
-    color: rgb(0 0 0 / 53%);
-    font-size: 0.875rem 14px;
-    line-height: 1.25;
-}
-.st-emotion-cache-z8vbw2:hover {
-    border-color: rgb(255 255 255);
-    color: rgb(255 255 255);
-}
-
-
-.st-emotion-cache-1erivf3{
-    display: flex;
-    -webkit-box-align: center;
-    align-items: center;
-    padding: 1rem;
-    background-color: rgb(221 222 231);
+/* Zone d'envoi de fichier (sélecteur stable, valable pour toutes les versions) */
+[data-testid="stFileUploaderDropzone"] {
+    background-color: #f3f6f0;
     border-radius: 0.5rem;
 }
 /* Nouveau design pour la prédiction finale */
@@ -985,4 +943,12 @@ button[kind="secondary"]:hover,
     color: #111827 !important;
     box-shadow: none !important;
     transform: none !important;
+}
+
+/* Téléphone : en-tête compact pour voir les exemples dès l'ouverture */
+@media (max-width: 640px) {
+    .title-container { padding: 14px 12px !important; margin-bottom: 12px !important; }
+    .title-container h1 { font-size: 1.55rem !important; line-height: 1.2 !important; padding: 0 0 6px !important; }
+    .title-container h3 { font-size: 1.05rem !important; line-height: 1.3 !important; padding: 0 0 4px !important; }
+    .title-container p { font-size: 0.9rem !important; margin: 0 !important; }
 }
