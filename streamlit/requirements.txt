@@ -1,5 +1,14 @@
-streamlit
-tf-nightly
-matplotlib
-opencv-python-headless
-plotly
+# Used by Streamlit Community Cloud (it prefers the requirements file next to app.py).
+# Pinned to match the root requirements.txt the models were trained with.
+# TensorFlow 2.19 needs Python 3.9-3.12: set the app's Python version accordingly.
+streamlit==1.46.0
+tensorflow==2.19.0
+keras==3.10.0
+numpy==1.26.4
+protobuf==5.29.5
+h5py==3.14.0
+pandas==2.3.0
+matplotlib==3.10.3
+plotly==6.1.2
+Pillow==11.2.1
+opencv-python-headless==4.11.0.86
