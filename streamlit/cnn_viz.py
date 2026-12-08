@@ -1204,12 +1204,21 @@ ARCH_CSS = """
 .cv .ac .nm{font-size:12.5px;font-weight:700;color:var(--g)!important;text-align:center;line-height:1.15}
 .cv .ac .dm{font:600 10.5px/1.2 "Source Code Pro",monospace;color:var(--mute)!important;text-align:center}
 .cv .ac .stack{--tile:var(--t)}
-.cv .col{display:flex;flex-direction:column;gap:1px;padding:2px;background:#e5e7eb;border-radius:4px}
-.cv .col i{display:block;width:12px;height:var(--h,4px);border-radius:1px}
-.cv .outv{display:flex;flex-direction:column;gap:3px;width:90%}
-.cv .outv span{display:flex;align-items:center;gap:3px;font-size:11px;line-height:1}
-.cv .outv b{display:block;height:7px;border-radius:4px;background:#8fbf74;min-width:2px}
-.cv .outv b.w{background:#a16207}
+.cv .ac .op2{font-size:9.5px;line-height:1;padding:2px 5px;border-radius:999px;background:#eef4e8;
+  color:var(--g)!important;white-space:nowrap}
+.cv .mnet{position:relative;width:100%;max-width:90px;height:84px}
+.cv .mnet img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cv .mnet i{position:absolute;width:var(--d);height:var(--d);border-radius:50%;border:1px solid #fff;
+  transform:translate(-50%,-50%);box-sizing:border-box}
+.cv .mnet span{position:absolute;transform:translate(-50%,-50%);font-size:13px;line-height:1}
+.cv .gapv{display:flex;flex-direction:column;align-items:center;gap:4px}
+.cv .gr{display:flex;align-items:center;gap:3px}
+.cv .gr img{width:20px;height:20px;border-radius:3px;image-rendering:pixelated;display:block}
+.cv .gr .ga{width:16px;height:2px;background:var(--g2);position:relative}
+.cv .gr .ga:after{content:"";position:absolute;right:-1px;top:-3px;border-left:5px solid var(--g2);
+  border-top:4px solid transparent;border-bottom:4px solid transparent}
+.cv .gr b{width:10px;height:10px;border-radius:50%;border:1px solid #fff;box-shadow:0 0 0 1px #cbd5c0}
+.cv .gm{font:600 9.5px/1 "Source Code Pro",monospace;color:var(--mute)!important}
 .cv .sumg{display:grid;grid-template-columns:auto repeat(5,minmax(0,1fr));gap:5px 8px;align-items:end;
   width:100%;max-width:560px;font-size:12px}
 .cv .sumg .h{font-weight:700;color:var(--g)!important;align-self:center;white-space:nowrap}
@@ -1220,14 +1229,6 @@ ARCH_CSS = """
 @media (max-width:760px){.cv .arch{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .cv .ac:after{display:none}.cv .ac .vis{height:76px}}
 """
-
-
-def _vec_col(vals, n, h):
-    idx = np.linspace(0, len(vals) - 1, n).astype(int)
-    v = vals[idx]
-    lo, hi = float(min(v.min(), 0)), float(v.max()) or 1.0
-    return (f'<div class="col" style="--h:{h}px">'
-            + "".join(f'<i style="background:{_viridis_css(x, lo, hi)[0]}"></i>' for x in v) + "</div>")
 
 
 def _stage_params(model):
@@ -1241,6 +1242,59 @@ def _stage_params(model):
     return out
 
 
+def _svg_src(body, w, h):
+    # 'none' : le dessin suit exactement la boîte de l'image, quelle que soit la largeur de la carte
+    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {w} {h}' "
+           f"preserveAspectRatio='none'>{body}</svg>")
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+def _node_ys(n, h=84, pad=8):
+    return [pad + i * (h - 2 * pad) / max(n - 1, 1) for i in range(n)]
+
+
+def _mini_net(left, right, W, right_d=None, right_fill=None, xr=63, labels=None):
+    """Petit réseau dense : vrais poids entre quelques neurones de deux couches.
+
+    Les traits sont une image SVG étirée à la taille de la carte ; les neurones sont des
+    pastilles HTML placées en %, pour rester bien ronds quelle que soit la largeur.
+    """
+    w_, h_ = 70, 84
+    yl, yr = _node_ys(len(left)), _node_ys(len(right))
+    lim = float(np.abs(W).max()) or 1.0
+    lines = []
+    for i in range(len(left)):
+        for j in range(len(right)):
+            wv = float(W[i, j])
+            lines.append(f"<line x1='7' y1='{yl[i]:.1f}' x2='{xr}' y2='{yr[j]:.1f}' "
+                         f"stroke='{'#22c55e' if wv >= 0 else '#c026d3'}' stroke-width='.8' "
+                         f"vector-effect='non-scaling-stroke' "
+                         f"stroke-opacity='{0.06 + 0.6 * min(1.0, abs(wv) / lim):.2f}'/>")
+
+    def dots(vals, x, ys, diam=None, fills=None):
+        lo, hi = float(min(vals.min(), 0)), float(vals.max()) or 1.0
+        return "".join(
+            f'<i style="left:{100 * x / w_:.1f}%;top:{100 * y / h_:.1f}%;'
+            f'--d:{(diam[k] if diam else 8):.0f}px;'
+            f'background:{fills[k] if fills else _viridis_css(v, lo, hi)[0]}"></i>'
+            for k, (v, y) in enumerate(zip(vals, ys)))
+
+    tags = "".join(f'<span style="left:{100 * (xr + 11) / w_:.0f}%;top:{100 * y / h_:.1f}%">{t}</span>'
+                   for t, y in zip(labels or [], yr))
+    return (f'<div class="mnet"><img src="{_svg_src("".join(lines), w_, h_)}" alt="">'
+            f'{dots(left, 7, yl)}{dots(right, xr, yr, right_d, right_fill)}{tags}</div>')
+
+
+def _gap_vis(fmaps, gap, channels):
+    """Moyenne globale : quelques vraies cartes 7×7, chacune réduite à un point (sa moyenne)."""
+    lo, hi = float(min(gap.min(), 0)), float(gap.max()) or 1.0
+    rows = "".join(
+        f'<span class="gr"><img src="{feature_map_to_png(fmaps[..., c])}" alt="">'
+        f'<i class="ga"></i><b style="background:{_viridis_css(gap[c], lo, hi)[0]}"></b></span>'
+        for c in channels)
+    return f'<div class="gapv">{rows}<span class="gm">⋮ ×256</span></div>'
+
+
 def render_architecture(model, image_array, acts, classes, emojis):
     """Schéma animé de tout le réseau, construit avec les vrais tenseurs de l'image."""
     rgb_src, _ = _rgb_channels(image_array)
@@ -1252,7 +1306,7 @@ def render_architecture(model, image_array, acts, classes, emojis):
     # --- Le schéma fixe : 9 étapes ---
     conv = [("Bloc 1", "max_pooling2d", 3), ("Bloc 2", "max_pooling2d_1", 4),
             ("Bloc 3", "max_pooling2d_2", 5), ("Bloc 4", "dropout_3", 6)]
-    cards = [("Entrée", "100×100×3",
+    cards = [("Entrée", "100×100×3", "RVB",
               f'<div class="stack" style="--n:0;--t:62px"><img class="lay" style="--i:0" src="{rgb_src}" alt=""></div>')]
     sizes = []
     for name, layer, k in conv:
@@ -1260,20 +1314,29 @@ def render_architecture(model, image_array, acts, classes, emojis):
         h, c = act.shape[0], act.shape[-1]
         t = round(24 + 38 * np.sqrt(h / 100))
         srcs = [feature_map_to_png(act[..., ch]) for ch in most_active_channels(act, k)]
-        cards.append((name, f"{h}×{h}×{c}", _stack(srcs, off=4).replace('class="stack" style="',
+        cards.append((name, f"{h}×{h}×{c}", "conv + pool" if layer != "dropout_3" else "conv", _stack(srcs, off=4).replace('class="stack" style="',
                                                                          f'class="stack" style="--t:{t}px;')))
         sizes.append((h, c))
-    gap = acts["global_average_pooling2d"]
-    cards.append(("Moyenne", "256", _vec_col(gap, 16, 3)))
-    cards.append(("Dense", "512", _vec_col(acts["dense"], 20, 2)))
-    cards.append(("Dense", "256", _vec_col(acts["dense_1"], 16, 3)))
-    rows = "".join(f'<span>{emojis[c]}<b class="{"w" if c == best else ""}" style="width:{max(probs[c], .02) * 75:.0f}%"></b></span>'
-                   for c in range(len(classes)))
-    cards.append(("Sortie", "5", f'<div class="outv">{rows}</div>'))
+    # Têtes du réseau : un même petit réseau dessiné sur les cartes 6 à 9, avec les vrais poids
+    gap, d1, d2 = acts["global_average_pooling2d"], acts["dense"], acts["dense_1"]
+    W1 = model.get_layer("dense").get_weights()[0]
+    W2 = model.get_layer("dense_1").get_weights()[0]
+    W3 = model.get_layer("dense_2").get_weights()[0]
+    shown = list(np.argsort(gap)[::-1][:3])                       # les 3 cartes les plus fortes
+    gi = sorted(set(shown) | set(_sample(gap, 8)))[:8]
+    i1, i2 = _sample(d1, 8), _sample(d2, 8)
+    cards.append(("Moyenne", "256", "moyenne",
+                  _gap_vis(acts["dropout_3"], gap, shown)))
+    cards.append(("Dense", "512", "ReLU", _mini_net(gap[gi], d1[i1], W1[np.ix_(gi, i1)])))
+    cards.append(("Dense", "256", "ReLU", _mini_net(d1[i1], d2[i2], W2[np.ix_(i1, i2)])))
+    fills = ["#a16207" if c == best else "#8fbf74" for c in range(len(classes))]
+    diam = [5 + 9 * float(probs[c]) for c in range(len(classes))]
+    cards.append(("Sortie", "5", "softmax",
+                  _mini_net(d2[i2], probs, W3[i2, :], diam, fills, xr=46, labels=emojis)))
     a.shared = '<div class="arch">' + "".join(
         f'<div class="ac a{i}"><span class="no">{i + 1}</span><div class="vis">{vis}</div>'
-        f'<span class="nm">{nm}</span><span class="dm">{dm}</span></div>'
-        for i, (nm, dm, vis) in enumerate(cards)) + "</div>"
+        f'<span class="nm">{nm}</span><span class="dm">{dm}</span><span class="op2">{op}</span></div>'
+        for i, (nm, dm, op, vis) in enumerate(cards)) + "</div>"
 
     fmt = lambda n: f"{n:,}".replace(",", " ")
     total = sum(params)
@@ -1296,16 +1359,20 @@ def render_architecture(model, image_array, acts, classes, emojis):
         f"puis aux parties de fruit. {fmt(sum(params[1:5]))} paramètres appris."))
     a.scene("Moyenne", _caption(
         "6 · La moyenne globale",
-        "Chacune des 256 cartes 7×7 est résumée par <strong>un seul nombre</strong> : sa moyenne. "
-        "Il ne reste plus d'image, seulement une liste de 256 indices. Aucun paramètre à apprendre."))
+        "Chacune des 256 cartes 7×7 est résumée par <strong>un seul nombre</strong> : sa moyenne "
+        "(ici, les 3 cartes les plus fortes de votre image et leur point). Il ne reste plus d'image, "
+        "seulement 256 indices. Aucun paramètre à apprendre."))
     a.scene("Dense", _caption(
-        "7 · Les couches denses",
-        f"Deux couches de <strong>512 puis 256 neurones</strong> combinent ces indices. C'est la partie "
-        f"la plus lourde : {fmt(params[6] + params[7])} paramètres."))
+        "7 et 8 · Les couches denses",
+        f"Deux couches de <strong>512 puis 256 neurones</strong> combinent ces indices. Chaque point est un "
+        f"neurone (couleur = son activation), chaque trait un vrai poids "
+        f"(<strong style='color:#15803d'>vert</strong> = positif, <strong style='color:#a21caf'>violet</strong> "
+        f"= négatif) ; on n'en dessine que 8 par couche. C'est la partie la plus lourde : "
+        f"{fmt(params[6] + params[7])} paramètres."))
     a.scene("Sortie", _caption(
-        "8 · La sortie",
-        f"5 neurones, un par fruit, puis softmax. Pour votre image : <strong>{emojis[best]} {classes[best]} "
-        f"à {probs[best] * 100:.1f} %</strong>."))
+        "9 · La sortie",
+        f"5 neurones, un par fruit, puis softmax : plus le point est gros, plus le pourcentage est élevé. "
+        f"Pour votre image : <strong>{emojis[best]} {classes[best]} à {probs[best] * 100:.1f} %</strong>."))
 
     stages = [("Entrée", 100, 3)] + [(f"Bloc {i + 1}", h, c) for i, (h, c) in enumerate(sizes)]
     bars = lambda key, mx, col: "".join(
