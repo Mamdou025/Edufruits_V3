@@ -13,6 +13,7 @@ from PIL import Image, ImageOps
 import plotly.express as px
 import plotly.graph_objects as go
 import pandas as pd
+import json
 import os
 import re
 import glob
@@ -20,6 +21,8 @@ from pathlib import Path
 
 # Animations construites à partir des vraies activations du modèle
 import cnn_viz
+import training_info
+import training_viz
 from css_loader import apply_custom_styles
 
 # Configuration de la page
@@ -531,6 +534,111 @@ def choose_image():
             f"Exemple : {emoji} {name}" + (" (photo 📱)" if phone else ""))
 
 
+# ----------------------------------------------------------------------------
+# Le vrai modèle : données, augmentation, résultats, téléchargement
+# ----------------------------------------------------------------------------
+
+@st.cache_data(show_spinner=False)
+def dataset_html():
+    return training_viz.render_dataset(*training_viz.dataset_counts())
+
+
+@st.cache_data(show_spinner=False)
+def augmentation_html(seed):
+    sample = training_info.image_paths("Training", "Banane")
+    return training_viz.render_augmentation(sample[len(sample) // 2], seed)
+
+
+@st.cache_data(show_spinner=False)
+def load_eval(model_name):
+    path = training_info.eval_path(model_name)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+@st.cache_data(show_spinner=False)
+def results_html(model_name):
+    ev = load_eval(model_name)
+    others = [e for e in (load_eval(p.name) for p in sorted(training_info.MODELS_DIR.glob("*.h5"))) if e]
+    return training_viz.render_results(ev, others, model_name) if ev else None
+
+
+@st.cache_resource(show_spinner=False)
+def model_bytes(model_name):
+    return (training_info.MODELS_DIR / model_name).read_bytes()
+
+
+def show_model_banner(explorer):
+    """Bandeau sous le titre : les chiffres clés du vrai modèle."""
+    name = getattr(explorer, "model_name", None)
+    ev = load_eval(name) if name else None
+    if not ev:
+        return
+    n_train, n_test = sum(ev["train_counts"].values()), sum(ev["test_counts"].values())
+    f = lambda n: f"{n:,}".replace(",", " ")
+    st.html(training_viz.CSS + (
+        '<div class="tv"><div class="tot" style="margin:0 0 6px">'
+        f'<div class="stat"><b>{f(n_train)}</b><span>photos de fruits pour <strong>entraîner</strong> le réseau'
+        '</span></div>'
+        f'<div class="stat"><b>{ev["test_accuracy"] * 100:.1f} %</b><span>de réussite sur {f(n_test)} images '
+        'de <strong>test</strong></span></div>'
+        f'<div class="stat"><b>{f(explorer.model.count_params())}</b><span>paramètres <strong>appris</strong> '
+        'pendant l\'entraînement</span></div>'
+        '<div class="stat"><b>⬇ .h5</b><span>modèle <strong>téléchargeable</strong>, voir la section '
+        'ci-dessous</span></div></div></div>'))
+
+
+def show_real_model(explorer):
+    """Section « Le vrai modèle » : 4 onglets."""
+    name = getattr(explorer, "model_name", None)
+    st.markdown("Tout ce que vous voyez sur cette page est calculé par un **vrai réseau de neurones**, "
+                "entraîné sur des milliers de photos. Voici d'où il vient et ce qu'il vaut.")
+    t_data, t_aug, t_res, t_dl = st.tabs(["📦 Les données", "🔄 L'augmentation", "📊 Les résultats",
+                                         "⬇️ Télécharger le modèle"])
+    with t_data:
+        st.html(dataset_html())
+        st.caption("Données : Fruits-360, Mihai Oltean (2017-), licence CC BY-SA 4.0 · "
+                   "[GitHub](https://github.com/fruits-360) · [Kaggle](https://www.kaggle.com/moltean/fruits). "
+                   "Le kiwi et la tomate, prévus au départ, ont été retirés : trop peu d'images de kiwi, "
+                   "et une forme trop proche du citron.")
+    with t_aug:
+        st.html(augmentation_html(0))
+    with t_res:
+        html = results_html(name) if name else None
+        if html:
+            st.html(html)
+        else:
+            st.info("Pas encore de résultats pour ce modèle : lancez `python scripts/evaluate_models.py`.")
+    with t_dl:
+        show_download(explorer, name)
+
+
+def show_download(explorer, name):
+    if not name or not (training_info.MODELS_DIR / name).exists():
+        st.info("Aucun modèle chargé.")
+        return
+    data = model_bytes(name)
+    st.markdown(f"Le modèle utilisé sur cette page : **`{name}`** ({len(data) / 1e6:.1f} Mo, format Keras .h5, "
+                f"{explorer.model.count_params():,} paramètres).".replace(",", " "))
+    st.download_button("⬇️ Télécharger le modèle", data=data, file_name=name,
+                       mime="application/octet-stream", type="primary")
+    st.markdown("**L'utiliser dans Python** (TensorFlow 2.16 ou plus) :")
+    st.code(f"""import numpy as np
+import tensorflow as tf
+from PIL import Image
+
+model = tf.keras.models.load_model("{name}", compile=False)
+classes = {training_info.CLASSES}   # même ordre qu'à l'entraînement
+
+img = Image.open("mon_fruit.jpg").convert("RGB").resize((100, 100))
+x = np.asarray(img, dtype=np.float32)[None] / 255.0   # forme (1, 100, 100, 3), valeurs 0-1
+probs = model.predict(x)[0]
+print(classes[probs.argmax()], f"{{probs.max():.1%}}")""", language="python")
+    st.markdown("Pour l'entraîner vous-même : "
+                "[`scripts/train_edufruitsV3.py`](https://github.com/Mamdou025/Edufruits_V3/blob/main/scripts/train_edufruitsV3.py) "
+                "· pour mesurer ses résultats : "
+                "[`scripts/evaluate_models.py`](https://github.com/Mamdou025/Edufruits_V3/blob/main/scripts/evaluate_models.py).")
+
+
 PREVIEW_WIDTH = 260
 
 
@@ -678,6 +786,12 @@ def main():
             "- **Couches denses** : 512 → 256 → 5\n"
             "- **Sortie** : 🍎 🍌 🥑 🥒 🍋\n"
             "- **Régularisation** : BatchNorm et Dropout")
+
+    # Le vrai modèle derrière la page : chiffres clés, puis données / augmentation / résultats / téléchargement
+    if explorer.model is not None:
+        show_model_banner(explorer)
+        with st.expander("**Le vrai modèle - données, entraînement, résultats et téléchargement**", expanded=False):
+            show_real_model(explorer)
 
     # Contenu principal - Une seule colonne
     # Étape 1: Upload d'image

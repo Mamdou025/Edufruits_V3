@@ -1,0 +1,206 @@
+{
+ "model": "edufruit_final_20250701_210941.h5",
+ "evaluated_at": "2026-12-08",
+ "classes": [
+  "Pomme",
+  "Banane",
+  "Avocat",
+  "Concombre",
+  "Citron"
+ ],
+ "train_counts": {
+  "Pomme": 1968,
+  "Banane": 1427,
+  "Avocat": 2322,
+  "Concombre": 856,
+  "Citron": 982
+ },
+ "test_counts": {
+  "Pomme": 656,
+  "Banane": 479,
+  "Avocat": 771,
+  "Concombre": 285,
+  "Citron": 330
+ },
+ "test_accuracy": 0.994,
+ "per_class_accuracy": {
+  "Pomme": 1.0,
+  "Banane": 1.0,
+  "Avocat": 1.0,
+  "Concombre": 0.9474,
+  "Citron": 1.0
+ },
+ "confusion_matrix": [
+  [
+   656,
+   0,
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   479,
+   0,
+   0,
+   0
+  ],
+  [
+   0,
+   0,
+   771,
+   0,
+   0
+  ],
+  [
+   5,
+   0,
+   10,
+   270,
+   0
+  ],
+  [
+   0,
+   0,
+   0,
+   0,
+   330
+  ]
+ ],
+ "mistakes": [
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_59_100.jpg",
+   "true": "Concombre",
+   "pred": "Pomme",
+   "confidence": 0.9917
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_127_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.9571
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_131_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.9486
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_51_100.jpg",
+   "true": "Concombre",
+   "pred": "Pomme",
+   "confidence": 0.9324
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_55_100.jpg",
+   "true": "Concombre",
+   "pred": "Pomme",
+   "confidence": 0.9189
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_47_100.jpg",
+   "true": "Concombre",
+   "pred": "Pomme",
+   "confidence": 0.8886
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_135_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.8367
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_123_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.8119
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_139_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.7912
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_119_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.7725
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_143_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.7554
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_63_100.jpg",
+   "true": "Concombre",
+   "pred": "Pomme",
+   "confidence": 0.7187
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_115_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.6414
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_147_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.6405
+  },
+  {
+   "path": "data/raw/fruits-360/Test/Cucumber 4/r1_151_100.jpg",
+   "true": "Concombre",
+   "pred": "Avocat",
+   "confidence": 0.4812
+  }
+ ],
+ "real_photos": [
+  {
+   "path": "imagesexternes/IMG_0607.jpeg",
+   "true": "Citron",
+   "pred": "Banane",
+   "confidence": 0.9578
+  },
+  {
+   "path": "imagesexternes/IMG_0608.jpeg",
+   "true": "Citron",
+   "pred": "Pomme",
+   "confidence": 0.8866
+  },
+  {
+   "path": "imagesexternes/IMG_0609.jpeg",
+   "true": "Citron",
+   "pred": "Citron",
+   "confidence": 0.9365
+  },
+  {
+   "path": "imagesexternes/IMG_0618.jpeg",
+   "true": "Avocat",
+   "pred": "Avocat",
+   "confidence": 0.8003
+  },
+  {
+   "path": "imagesexternes/IMG_0619.jpeg",
+   "true": "Avocat",
+   "pred": "Avocat",
+   "confidence": 0.6906
+  },
+  {
+   "path": "imagesexternes/IMG_0622.jpeg",
+   "true": "Avocat",
+   "pred": "Avocat",
+   "confidence": 0.8792
+  },
+  {
+   "path": "imagesexternes/IMG_0623.jpeg",
+   "true": "Banane",
+   "pred": "Banane",
+   "confidence": 0.9912
+  }
+ ]
+}
