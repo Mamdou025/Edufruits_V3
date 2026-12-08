@@ -28,7 +28,7 @@ from css_loader import apply_custom_styles
 # Configuration de la page
 st.set_page_config(
     page_title="EduFruit V3 - Explorateur CNN",
-    page_icon="🍎",
+    page_icon=":material/nutrition:",
     layout="wide",
     initial_sidebar_state="auto"
 )
@@ -40,7 +40,7 @@ apply_custom_styles()
 class EduFruitExplorer:
     def __init__(self):
         self.classes = ['Pomme', 'Banane', 'Avocat', 'Concombre', 'Citron']
-        self.class_emojis = ['🍎', '🍌', '🥑', '🥒', '🍋']
+        self.class_abbr = ['Po', 'Ba', 'Av', 'Co', 'Ci']  # étiquettes courtes
         self.model = None
         self.models_dir = self.get_models_directory()
         
@@ -63,14 +63,14 @@ class EduFruitExplorer:
         """Trouver le dernier modèle contenant 'best' dans le nom avec validation"""
         try:
             if not self.models_dir.exists():
-                st.error(f"❌ Dossier models introuvable: {self.models_dir}")
+                st.error(f"Dossier models introuvable: {self.models_dir}")
                 return None
             
             model_pattern = str(self.models_dir / "*.h5")
             model_files = glob.glob(model_pattern)
             
             if not model_files:
-                st.info("ℹ️ Aucun fichier .h5 trouvé")
+                st.info("Aucun fichier .h5 trouvé")
                 return None
             
             # Filtrer seulement les modèles contenant "best" (insensible à la casse)
@@ -84,21 +84,21 @@ class EduFruitExplorer:
                         if size > 1000:  # Au moins 1KB pour être un modèle valide
                             best_model_files.append(f)
                         else:
-                            st.warning(f"⚠️ Fichier 'best' ignoré (trop petit): {os.path.basename(f)} ({size} bytes)")
+                            st.warning(f"Fichier 'best' ignoré (trop petit): {os.path.basename(f)} ({size} bytes)")
                     except OSError:
-                        st.warning(f"⚠️ Impossible de lire: {os.path.basename(f)}")
+                        st.warning(f"Impossible de lire: {os.path.basename(f)}")
             
             if not best_model_files:
-                st.info("ℹ️ Aucun modèle 'best' valide trouvé")
+                st.info("Aucun modèle 'best' valide trouvé")
                 return None
                 
             # Retourner le plus récent parmi les modèles "best" valides
             latest_best_model = max(best_model_files, key=os.path.getmtime)
-            st.info(f"✅ Meilleur modèle 'best': {os.path.basename(latest_best_model)}")
+            st.info(f"Meilleur modèle 'best': {os.path.basename(latest_best_model)}")
             return latest_best_model
             
         except Exception as e:
-            st.error(f"❌ Erreur lors de la recherche des modèles 'best': {e}")
+            st.error(f"Erreur lors de la recherche des modèles 'best': {e}")
             return None
     
     def get_latest_model(self):
@@ -121,9 +121,9 @@ class EduFruitExplorer:
                     if size > 1000:  # Au moins 1KB
                         valid_model_files.append(f)
                     else:
-                        st.warning(f"⚠️ Fichier ignoré (trop petit): {os.path.basename(f)} ({size} bytes)")
+                        st.warning(f"Fichier ignoré (trop petit): {os.path.basename(f)} ({size} bytes)")
                 except OSError:
-                    st.warning(f"⚠️ Impossible de lire: {os.path.basename(f)}")
+                    st.warning(f"Impossible de lire: {os.path.basename(f)}")
             
             if not valid_model_files:
                 return None
@@ -132,7 +132,7 @@ class EduFruitExplorer:
             return latest_model
             
         except Exception as e:
-            st.error(f"❌ Erreur lors de la recherche des modèles: {e}")
+            st.error(f"Erreur lors de la recherche des modèles: {e}")
             return None
     
     def list_available_models(self):
@@ -164,26 +164,26 @@ class EduFruitExplorer:
     def auto_load_latest_best_model(self):
         """Charger automatiquement le dernier modèle 'best' disponible avec débogage"""
         try:
-            st.info("🔍 Recherche de modèles dans le dossier...")
+            st.info("Recherche de modèles dans le dossier...")
             
             # Debug: Lister tous les fichiers dans le dossier models
             try:
                 if self.models_dir.exists():
                     all_files = list(self.models_dir.glob("*"))
-                    st.info(f"📁 Dossier models contient {len(all_files)} fichier(s)")
+                    st.info(f"Dossier models contient {len(all_files)} fichier(s)")
                     
                     h5_files = list(self.models_dir.glob("*.h5"))
-                    st.info(f"🎯 Fichiers .h5 trouvés: {len(h5_files)}")
+                    st.info(f"Fichiers .h5 trouvés: {len(h5_files)}")
                     
                     if h5_files:
                         for h5_file in h5_files:
                             size = h5_file.stat().st_size
                             st.info(f"   - {h5_file.name}: {size:,} bytes")
                 else:
-                    st.error(f"❌ Dossier models introuvable: {self.models_dir}")
+                    st.error(f"Dossier models introuvable: {self.models_dir}")
                     return False
             except Exception as debug_e:
-                st.error(f"❌ Erreur lors de l'exploration du dossier: {debug_e}")
+                st.error(f"Erreur lors de l'exploration du dossier: {debug_e}")
                 return False
             
             # D'abord essayer de trouver un modèle "best"
@@ -196,13 +196,13 @@ class EduFruitExplorer:
                 try:
                     file_size = os.path.getsize(latest_best_model_path)
                     if file_size == 0:
-                        st.error(f"❌ Le fichier 'best' est vide: {latest_best_model_path}")
+                        st.error(f"Le fichier 'best' est vide: {latest_best_model_path}")
                         raise Exception("Fichier vide")
                     
-                    st.info(f"📊 Taille du fichier: {file_size:,} bytes")
+                    st.info(f"Taille du fichier: {file_size:,} bytes")
                     
                 except Exception as size_e:
-                    st.error(f"❌ Problème avec le fichier 'best': {size_e}")
+                    st.error(f"Problème avec le fichier 'best': {size_e}")
                     latest_best_model_path = None
                 
                 if latest_best_model_path:
@@ -212,41 +212,41 @@ class EduFruitExplorer:
                         st.success(f" Modèle 'best' chargé automatiquement: {os.path.basename(latest_best_model_path)}")
                         return True
                     else:
-                        st.error("❌ Échec du chargement du modèle 'best'")
+                        st.error("Échec du chargement du modèle 'best'")
             
             # Fallback: essayer de charger n'importe quel modèle si aucun "best" n'est trouvé
-            st.warning("⚠️ Aucun modèle 'best' valide trouvé, tentative de chargement d'un autre modèle...")
+            st.warning("Aucun modèle 'best' valide trouvé, tentative de chargement d'un autre modèle...")
             latest_model_path = self.get_latest_model()
             
             if latest_model_path:
-                st.info(f"📁 Modèle alternatif trouvé: {os.path.basename(latest_model_path)}")
+                st.info(f"Modèle alternatif trouvé: {os.path.basename(latest_model_path)}")
                 
                 # Vérifier la validité du fichier de fallback
                 try:
                     file_size = os.path.getsize(latest_model_path)
                     if file_size == 0:
-                        st.error(f"❌ Le fichier alternatif est vide: {latest_model_path}")
+                        st.error(f"Le fichier alternatif est vide: {latest_model_path}")
                         return False
                     
-                    st.info(f"📊 Taille du fichier alternatif: {file_size:,} bytes")
+                    st.info(f"Taille du fichier alternatif: {file_size:,} bytes")
                     
                 except Exception as size_e:
-                    st.error(f"❌ Problème avec le fichier alternatif: {size_e}")
+                    st.error(f"Problème avec le fichier alternatif: {size_e}")
                     return False
                 
                 self.model = self.load_model(latest_model_path)
                 self.model_name = Path(latest_model_path).name
                 if self.model:
-                    st.info(f"📁 Modèle alternatif chargé: {os.path.basename(latest_model_path)}")
+                    st.info(f"Modèle alternatif chargé: {os.path.basename(latest_model_path)}")
                     return True
                 else:
-                    st.error("❌ Échec du chargement du modèle alternatif")
+                    st.error("Échec du chargement du modèle alternatif")
             else:
-                st.warning("⚠️ Aucun modèle (.h5) trouvé dans le dossier models/")
+                st.warning("Aucun modèle (.h5) trouvé dans le dossier models/")
                 return False
                     
         except Exception as e:
-            st.error("❌ Erreur lors du chargement automatique:")
+            st.error("Erreur lors du chargement automatique:")
             st.error(f"   Type: {type(e).__name__}")
             st.error(f"   Message: {str(e)}")
             return False
@@ -257,15 +257,15 @@ class EduFruitExplorer:
         try:
             # Vérifier que le fichier existe et n'est pas vide
             if not os.path.exists(model_path):
-                st.error(f"❌ Fichier modèle introuvable: {model_path}")
+                st.error(f"Fichier modèle introuvable: {model_path}")
                 return None
             
             file_size = os.path.getsize(model_path)
             if file_size == 0:
-                st.error(f"❌ Fichier modèle vide: {model_path}")
+                st.error(f"Fichier modèle vide: {model_path}")
                 return None
             
-            st.info(f"📁 Tentative de chargement: {os.path.basename(model_path)} ({file_size:,} bytes)")
+            st.info(f"Tentative de chargement: {os.path.basename(model_path)} ({file_size:,} bytes)")
             
             # Essayer de charger le modèle avec différentes approches
             model = None
@@ -273,9 +273,9 @@ class EduFruitExplorer:
             # Méthode 1: Chargement standard
             try:
                 model = load_model(model_path, compile=False)
-                st.info("✅ Modèle chargé avec load_model standard")
+                st.info("Modèle chargé avec load_model standard")
             except Exception as e1:
-                st.warning(f"⚠️ Échec méthode 1: {str(e1)[:100]}...")
+                st.warning(f"Échec méthode 1: {str(e1)[:100]}...")
                 
                 # Méthode 2: Chargement sans compilation puis recompilation
                 try:
@@ -285,9 +285,9 @@ class EduFruitExplorer:
                         loss='categorical_crossentropy',
                         metrics=['accuracy']
                     )
-                    st.info("✅ Modèle chargé sans compilation puis recompilé")
+                    st.info("Modèle chargé sans compilation puis recompilé")
                 except Exception as e2:
-                    st.warning(f"⚠️ Échec méthode 2: {str(e2)[:100]}...")
+                    st.warning(f"Échec méthode 2: {str(e2)[:100]}...")
                     
                     # Méthode 3: Chargement avec options custom
                     try:
@@ -297,16 +297,16 @@ class EduFruitExplorer:
                             compile=False,
                             safe_mode=True
                         )
-                        st.info("✅ Modèle chargé avec safe_mode")
+                        st.info("Modèle chargé avec safe_mode")
                     except Exception as e3:
-                        st.error("❌ Toutes les méthodes ont échoué:")
+                        st.error("Toutes les méthodes ont échoué:")
                         st.error(f"   - Méthode 1: {str(e1)[:80]}...")
                         st.error(f"   - Méthode 2: {str(e2)[:80]}...")
                         st.error(f"   - Méthode 3: {str(e3)[:80]}...")
                         return None
             
             if model is None:
-                st.error("❌ Impossible de charger le modèle")
+                st.error("Impossible de charger le modèle")
                 return None
             
             # Vérifier la structure du modèle
@@ -316,9 +316,9 @@ class EduFruitExplorer:
                     'output_shape': model.output_shape if hasattr(model, 'output_shape') else "Inconnu",
                     'layers': len(model.layers) if hasattr(model, 'layers') else "Inconnu"
                 }
-                st.info(f"📊 Structure: {model_info['layers']} couches, entrée: {model_info['input_shape']}")
+                st.info(f"Structure: {model_info['layers']} couches, entrée: {model_info['input_shape']}")
             except Exception as e:
-                st.warning(f"⚠️ Impossible de lire la structure: {e}")
+                st.warning(f"Impossible de lire la structure: {e}")
             
             # Test de prédiction factice avec gestion d'erreurs
             try:
@@ -326,19 +326,19 @@ class EduFruitExplorer:
                 test_prediction = model.predict(dummy_input, verbose=0)
                 
                 if test_prediction is not None and len(test_prediction) > 0:
-                    st.success(f"🚀 Modèle opérationnel: {os.path.basename(model_path)}")
+                    st.success(f"Modèle opérationnel: {os.path.basename(model_path)}")
                     return model
                 else:
-                    st.error("❌ La prédiction test a retourné un résultat invalide")
+                    st.error("La prédiction test a retourné un résultat invalide")
                     return None
                     
             except Exception as e:
-                st.warning(f"⚠️ Erreur lors du test de prédiction: {e}")
-                st.info("🔄 Le modèle sera utilisé sans test de prédiction")
+                st.warning(f"Erreur lors du test de prédiction: {e}")
+                st.info("Le modèle sera utilisé sans test de prédiction")
                 return model
                 
         except Exception as e:
-            st.error("❌ Erreur critique lors du chargement du modèle:")
+            st.error("Erreur critique lors du chargement du modèle:")
             st.error(f"   Type d'erreur: {type(e).__name__}")
             st.error(f"   Message: {str(e)}")
             st.error(f"   Fichier: {model_path}")
@@ -433,14 +433,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Exemples cliquables : images fruits-360 (fond blanc, comme à l'entraînement) et vraies photos de téléphone
 EXAMPLES = [
-    ("🍎", "Pomme", "data/raw/fruits-360/Test/Apple Red 1/321_100.jpg", False),
-    ("🍌", "Banane", "data/raw/fruits-360/Test/Banana 1/100_100.jpg", False),
-    ("🥑", "Avocat", "data/raw/fruits-360/Test/Avocado ripe 1/100_100.jpg", False),
-    ("🥒", "Concombre", "data/raw/fruits-360/Test/Cucumber 3/r0_103_100.jpg", False),
-    ("🍋", "Citron", "data/raw/fruits-360/Test/Lemon 1/321_100.jpg", False),
-    ("🥑", "Avocat", "imagesexternes/IMG_0622.jpeg", True),
-    ("🍌", "Banane", "imagesexternes/IMG_0623.jpeg", True),
-    ("🍋", "Citron", "imagesexternes/IMG_0608.jpeg", True),
+    ("Pomme", "data/raw/fruits-360/Test/Apple Red 1/321_100.jpg", False),
+    ("Banane", "data/raw/fruits-360/Test/Banana 1/100_100.jpg", False),
+    ("Avocat", "data/raw/fruits-360/Test/Avocado ripe 1/100_100.jpg", False),
+    ("Concombre", "data/raw/fruits-360/Test/Cucumber 3/r0_103_100.jpg", False),
+    ("Citron", "data/raw/fruits-360/Test/Lemon 1/321_100.jpg", False),
+    ("Avocat", "imagesexternes/IMG_0622.jpeg", True),
+    ("Banane", "imagesexternes/IMG_0623.jpeg", True),
+    ("Citron", "imagesexternes/IMG_0608.jpeg", True),
 ]
 
 EXAMPLE_CSS = """
@@ -456,8 +456,8 @@ EXAMPLE_CSS = """
 [class*="st-key-extile_"] .ex-wrap{display:block;line-height:0;margin:0 0 1rem}
 [class*="st-key-extile_"] .ex-img{position:relative!important;display:block;width:100%;aspect-ratio:1;object-fit:cover;
   border-radius:9px;background:#f3f4f6}
-[class*="st-key-extile_"] .ex-tag{position:absolute;right:10px;top:10px;font-size:13px;line-height:1;
-  background:rgba(255,255,255,.9);border-radius:6px;padding:2px 3px}
+[class*="st-key-extile_"] .ex-tag{position:absolute;right:10px;top:10px;font:600 10.5px/1 sans-serif;color:#374151!important;
+  background:rgba(255,255,255,.92);border-radius:6px;padding:3px 5px}
 [class*="st-key-extile_"] .ex-on{position:absolute;left:10px;top:10px;font:700 11px/1 sans-serif;color:#fff!important;
   background:#a16207;border-radius:6px;padding:3px 5px}
 [class*="st-key-extile_"] button{background:transparent!important;border:none!important;box-shadow:none!important;
@@ -504,34 +504,34 @@ def choose_image():
     st.markdown("**① Cliquez sur un exemple**")
     st.markdown(EXAMPLE_CSS, unsafe_allow_html=True)
     with st.container(key="exgrid"):
-        for i, (col, (emoji, name, path, phone)) in enumerate(zip(st.columns(len(EXAMPLES)), EXAMPLES)):
+        for i, (col, (name, path, phone)) in enumerate(zip(st.columns(len(EXAMPLES)), EXAMPLES)):
             on = not from_upload and st.session_state.example_idx == i
             with col, st.container(key=f"extile_{i}"):
                 st.markdown(f'<div class="ex-wrap"><img class="ex-img" src="{example_thumbnail(path)}" alt="{name}">'
-                            + ('<span class="ex-tag" title="Photo de téléphone">📱</span>' if phone else "")
+                            + ('<span class="ex-tag">photo</span>' if phone else "")
                             + ('<span class="ex-on">✓</span>' if on else "") + "</div>", unsafe_allow_html=True)
-                st.button(f"{emoji} {name}".replace("Concombre", "Concom\u00adbre"), key=f"expick_{i}", on_click=_pick_example, args=(i,),
+                st.button(name.replace("Concombre", "Concom\u00adbre"), key=f"expick_{i}", on_click=_pick_example, args=(i,),
                           use_container_width=True)
-    st.caption("Les 5 premiers viennent du jeu d'entraînement (fond blanc). Les 📱 sont de vraies photos de "
-               "téléphone : plus difficiles, le réseau peut s'y tromper. Essayez le citron 📱 !")
+    st.caption("Les 5 premiers viennent du jeu d'entraînement (fond blanc). Ceux marqués « photo » sont de vraies "
+               "photos de téléphone : plus difficiles, le réseau peut s'y tromper. Essayez le citron !")
 
     st.markdown("**② … ou utilisez votre propre photo**")
     uploaded = st.file_uploader(
-        "📷 Sur téléphone, appuyez sur « Browse files » pour prendre une photo ; sur ordinateur, "
+        "Sur téléphone, appuyez sur « Browse files » pour prendre une photo ; sur ordinateur, "
         "glissez une image ici. Formats : JPG, PNG, WEBP.",
         type=["jpg", "jpeg", "png", "webp"], key=f"upload_{st.session_state.upload_key}",
         on_change=_uploaded)
     st.caption("Conseil : un seul fruit, bien centré, sur un fond uni. Le réseau ne connaît que 5 fruits : "
-               "🍎 pomme, 🍌 banane, 🥑 avocat, 🥒 concombre et 🍋 citron.")
+               "pomme, banane, avocat, concombre et citron.")
 
     if from_upload and uploaded is not None:
         try:
             return ImageOps.exif_transpose(Image.open(uploaded)), "Votre image"
         except Exception:
             st.error("Impossible de lire cette image. Essayez un fichier JPG ou PNG.")
-    emoji, name, path, phone = EXAMPLES[st.session_state.example_idx]
+    name, path, phone = EXAMPLES[st.session_state.example_idx]
     return (ImageOps.exif_transpose(Image.open(REPO_ROOT / path)),
-            f"Exemple : {emoji} {name}" + (" (photo 📱)" if phone else ""))
+            f"Exemple : {name}" + (" (photo de téléphone)" if phone else ""))
 
 
 # ----------------------------------------------------------------------------
@@ -562,6 +562,11 @@ def results_html(model_name):
     return training_viz.render_results(ev, others, model_name) if ev else None
 
 
+@st.cache_data(show_spinner=False)
+def journey_html(model_name):
+    return training_viz.render_journey(load_eval(model_name) if model_name else None)
+
+
 @st.cache_resource(show_spinner=False)
 def model_bytes(model_name):
     return (training_info.MODELS_DIR / model_name).read_bytes()
@@ -583,17 +588,17 @@ def show_model_banner(explorer):
         'de <strong>test</strong></span></div>'
         f'<div class="stat"><b>{f(explorer.model.count_params())}</b><span>paramètres <strong>appris</strong> '
         'pendant l\'entraînement</span></div>'
-        '<div class="stat"><b>⬇ .h5</b><span>modèle <strong>téléchargeable</strong>, voir la section '
+        '<div class="stat"><b>.h5</b><span>modèle <strong>téléchargeable</strong>, voir la section '
         'ci-dessous</span></div></div></div>'))
 
 
 def show_real_model(explorer):
-    """Section « Le vrai modèle » : 4 onglets."""
+    """Section « Le vrai modèle » : 5 onglets."""
     name = getattr(explorer, "model_name", None)
     st.markdown("Tout ce que vous voyez sur cette page est calculé par un **vrai réseau de neurones**, "
                 "entraîné sur des milliers de photos. Voici d'où il vient et ce qu'il vaut.")
-    t_data, t_aug, t_res, t_dl = st.tabs(["📦 Les données", "🔄 L'augmentation", "📊 Les résultats",
-                                         "⬇️ Télécharger le modèle"])
+    t_data, t_aug, t_res, t_path, t_dl = st.tabs(["Les données", "L'augmentation", "Les résultats",
+                                                 "Le parcours", "Télécharger le modèle"])
     with t_data:
         st.html(dataset_html())
         st.caption("Données : Fruits-360, Mihai Oltean (2017-), licence CC BY-SA 4.0 · "
@@ -608,6 +613,8 @@ def show_real_model(explorer):
             st.html(html)
         else:
             st.info("Pas encore de résultats pour ce modèle : lancez `python scripts/evaluate_models.py`.")
+    with t_path:
+        st.html(journey_html(name))
     with t_dl:
         show_download(explorer, name)
 
@@ -619,7 +626,7 @@ def show_download(explorer, name):
     data = model_bytes(name)
     st.markdown(f"Le modèle utilisé sur cette page : **`{name}`** ({len(data) / 1e6:.1f} Mo, format Keras .h5, "
                 f"{explorer.model.count_params():,} paramètres).".replace(",", " "))
-    st.download_button("⬇️ Télécharger le modèle", data=data, file_name=name,
+    st.download_button("Télécharger le modèle", data=data, file_name=name,
                        mime="application/octet-stream", type="primary")
     st.markdown("**L'utiliser dans Python** (TensorFlow 2.16 ou plus) :")
     st.code(f"""import numpy as np
@@ -690,7 +697,7 @@ def show_all_maps(explorer, model_input, layers, tab_labels):
     seul ce fragment se relance quand on l'actionne.
     """
     n = explorer.model.get_layer(layers[0]).output.shape[-1]
-    if not st.toggle(f"🔎 Voir toutes les cartes de ce bloc ({n} par couche)", key=f"maps_{layers[0]}"):
+    if not st.toggle(f"Voir toutes les cartes de ce bloc ({n} par couche)", key=f"maps_{layers[0]}"):
         return
     st.caption("Chaque vignette montre ce qu'un filtre « voit » : jaune = forte réponse, violet = aucune. "
                "Certains filtres restent sombres : ils cherchent un motif absent de cette image.")
@@ -751,7 +758,7 @@ def main():
             m = re.match(r"edufruit_(best|final)_(\d{4})(\d{2})(\d{2})", name)
             if m:
                 name = f"Modèle « {m[1]} » du {m[4]}/{m[3]}/{m[2]}"
-            st.markdown(f"✅ **{name or 'Modèle chargé'}**  \n"
+            st.markdown(f"**{name or 'Modèle chargé'}**  \n"
                         f"{explorer.model.count_params():,} paramètres · {len(explorer.classes)} fruits"
                         .replace(",", "\u202f"))
         else:
@@ -784,13 +791,13 @@ def main():
             "- **4 blocs** de convolution : 32 → 64 → 128 → 256 filtres\n"
             "- **Moyenne globale** : 256 nombres\n"
             "- **Couches denses** : 512 → 256 → 5\n"
-            "- **Sortie** : 🍎 🍌 🥑 🥒 🍋\n"
+            "- **Sortie** : 5 fruits\n"
             "- **Régularisation** : BatchNorm et Dropout")
 
     # Le vrai modèle derrière la page : chiffres clés, puis données / augmentation / résultats / téléchargement
     if explorer.model is not None:
         show_model_banner(explorer)
-        with st.expander("**Le vrai modèle - données, entraînement, résultats et téléchargement**", expanded=False):
+        with st.expander("**Le vrai modèle - données, entraînement, résultats, parcours et téléchargement**", expanded=False):
             show_real_model(explorer)
 
     # Contenu principal - Une seule colonne
@@ -1068,7 +1075,7 @@ Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane
             model_input = explorer.preprocess_image(current_image)
             cls_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.CLASSIFIER_LAYERS)
             cls_weights = {n: explorer.model.get_layer(n).get_weights() for n in ("dense", "dense_1", "dense_2")}
-            st.html(cnn_viz.render_classifier(cls_acts, cls_weights, explorer.classes, explorer.class_emojis))
+            st.html(cnn_viz.render_classifier(cls_acts, cls_weights, explorer.classes, explorer.class_abbr))
 
         # Prédictions avec nouveau layout
         if current_image:
@@ -1100,13 +1107,11 @@ Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane
                 # Prédiction finale (plus compact)
                 best_fruit = max(predictions, key=predictions.get)
                 best_confidence = predictions[best_fruit]
-                fruit_emoji = explorer.class_emojis[explorer.classes.index(best_fruit)]
                 
                 st.markdown(f"""
                 <div class="prediction-result-compact">
                     <h3> Résultat</h3>
                     <div class="fruit-prediction">
-                        <span class="fruit-emoji">{fruit_emoji}</span>
                         <span class="fruit-name">{best_fruit}</span>
                     </div>
                     <div class="confidence-score">{best_confidence:.1f}%</div>
@@ -1133,7 +1138,7 @@ Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane
             model_input = explorer.preprocess_image(current_image)
             arch_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.ARCH_LAYERS)
             st.html(cnn_viz.render_architecture(explorer.model, model_input, arch_acts,
-                                                explorer.classes, explorer.class_emojis))
+                                                explorer.classes, explorer.class_abbr))
         else:
             st.info("Chargez un modèle et choisissez une image pour voir tout le parcours.")
 

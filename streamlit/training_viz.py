@@ -53,6 +53,7 @@ CSS = """
 .tv .pics figure{margin:0;background:#fff;border:1px solid #dfe9d6;border-radius:10px;padding:5px;text-align:center}
 .tv .pics figure.ko{border-color:#f3b4b4;background:#fff7f7}
 .tv .pics img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block}
+.tv .pics figcaption b.ok{color:#3d6b24!important}.tv .pics figcaption b.ko{color:#b91c1c!important}
 .tv .pics figcaption{font-size:11.5px;line-height:1.25;margin-top:4px;color:#374151!important}
 .tv .note{background:#fff8e6;border:1px solid #f1d9a6;border-radius:10px;padding:10px 12px;font-size:13.5px;
   line-height:1.45;color:#4b3b12!important;margin-top:12px}
@@ -92,7 +93,7 @@ def dataset_counts():
 def render_dataset(train, test):
     top = max(train.values()) or 1
     cards = []
-    for fruit, emoji in zip(ti.CLASSES, ti.EMOJIS):
+    for fruit in ti.CLASSES:
         varieties = []
         for v in ti.CLASS_MAPPING[fruit]:
             files = sorted((ti.DATASET_DIR / "Training" / v).glob("*.jpg"))
@@ -101,7 +102,7 @@ def render_dataset(train, test):
                                  f'<figcaption>{v}</figcaption></figure>')
         col = FRUIT_COLORS[fruit]
         cards.append(
-            f'<div class="fc"><h5>{emoji} {fruit}<span>{len(ti.CLASS_MAPPING[fruit])} variétés</span></h5>'
+            f'<div class="fc"><h5>{fruit}<span>{len(ti.CLASS_MAPPING[fruit])} variétés</span></h5>'
             f'<div class="vars">{"".join(varieties)}</div>'
             f'<div class="bars"><span>Entraînement</span><i style="width:{100 * train[fruit] / top:.0f}%;'
             f'background:{col}"></i><em>{_fmt(train[fruit])}</em>'
@@ -225,26 +226,26 @@ def _cm_cell(v, row_total, diag):
 
 def render_results(ev, all_evals, current_model):
     cls = ev["classes"]
-    emo = dict(zip(ti.CLASSES, ti.EMOJIS))
+    abbr = dict(zip(ti.CLASSES, ti.ABBR))
     cm = ev["confusion_matrix"]
     n_test = sum(ev["test_counts"].values())
     real = ev["real_photos"]
     ok_real = sum(r["pred"] == r["true"] for r in real)
     acc = ev["test_accuracy"] * 100
 
-    grid = ['<span></span>'] + [f'<span class="h">{emo[c]}</span>' for c in cls]
+    grid = ['<span></span>'] + [f'<span class="h" title="{c}">{abbr[c]}</span>' for c in cls]
     for i, c in enumerate(cls):
-        grid.append(f'<span class="r">{emo[c]} {c}</span>')
+        grid.append(f'<span class="r">{c}</span>')
         grid += [_cm_cell(cm[i][j], sum(cm[i]), i == j) for j in range(len(cls))]
 
     mistakes = "".join(
         f'<figure class="ko"><img src="{_thumb(ti.REPO_ROOT / m["path"])}" alt="">'
-        f'<figcaption>{emo[m["true"]]} {m["true"]}<br>vu comme <strong>{emo[m["pred"]]} {m["pred"]}</strong>'
+        f'<figcaption>{m["true"]}<br>vu comme <strong>{m["pred"]}</strong>'
         f'<br>{m["confidence"] * 100:.0f} %</figcaption></figure>'
         for m in ev["mistakes"][:8])
     photos = "".join(
         f'<figure class="{"" if r["pred"] == r["true"] else "ko"}"><img src="{_thumb(ti.REPO_ROOT / r["path"])}" alt="">'
-        f'<figcaption>{"✅" if r["pred"] == r["true"] else "❌"} {emo[r["true"]]} {r["true"]}<br>'
+        f'<figcaption><b class="{"ok" if r["pred"] == r["true"] else "ko"}">{"✓" if r["pred"] == r["true"] else "✕"}</b> {r["true"]}<br>'
         f'réponse : <strong>{r["pred"]}</strong> {r["confidence"] * 100:.0f} %</figcaption></figure>'
         for r in real)
 
@@ -288,3 +289,131 @@ def render_results(ev, all_evals, current_model):
         '<div class="axis" style="margin-top:6px">Le meilleur score de test n\'est pas forcément le meilleur modèle '
         'dans la vraie vie. « best » et « final » du 01/07 ont les mêmes poids : l\'arrêt anticipé a restauré la '
         'meilleure époque.</div></div>')
+
+
+# ---------------------------------------------------------------------------
+# Onglet « Le parcours » : versions, choix des fruits, journal, leçons
+# ---------------------------------------------------------------------------
+
+JOURNEY_CSS = """
+<style>
+.tv blockquote.big{margin:4px 0 14px;padding:14px 16px;border-left:4px solid #3d6b24;background:#f3f7ef;
+  border-radius:0 12px 12px 0;font-size:15.5px;line-height:1.5;color:#1f2937!important}
+.tv blockquote.big b{color:#284718!important;font-size:17px}
+.tv blockquote.big cite{display:block;margin-top:6px;font-size:12px;font-style:normal;color:#6b7280!important}
+.tv .vers{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:8px;align-items:stretch}
+.tv .vers .arr{align-self:center;font-size:20px;color:#9ca3af!important}
+.tv .ver{background:#fff;border:1px solid #dfe9d6;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4}
+.tv .ver.ko{border-top:4px solid #dc2626}.tv .ver.warn{border-top:4px solid #d97706}
+.tv .ver.ok{border-top:4px solid #3d6b24;background:#f8fbf5}
+.tv .ver h5{margin:0 0 6px;font-size:15px;color:#284718!important;display:flex;gap:8px;align-items:center}
+.tv .ver h5 span{font:700 12px "Source Code Pro",monospace;padding:2px 7px;border-radius:6px;color:#fff!important}
+.tv .ver.ko h5 span{background:#dc2626}.tv .ver.warn h5 span{background:#d97706}.tv .ver.ok h5 span{background:#3d6b24}
+.tv .ver p{margin:0 0 6px;color:#374151!important}
+.tv .ver .shown{display:inline-block;font-weight:700;font-size:12.5px;padding:3px 8px;border-radius:999px;
+  margin:0 0 6px;background:#eef2ea;color:#284718!important}
+.tv .ver.ko .shown{background:#fde8e8;color:#991b1b!important}.tv .ver.warn .shown{background:#fdf1df;color:#92400e!important}
+.tv .ver .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:#6b7280!important;display:block}
+.tv .ver .nxt{color:#284718!important;font-weight:600;margin:0}
+.tv .ver code{font-size:11.5px;background:#f3f4f6;padding:0 3px;border-radius:4px;color:#374151!important}
+.tv .plans{display:grid;gap:8px}
+.tv .plan{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;align-items:center;background:#fff;
+  border:1px solid #dfe9d6;border-radius:12px;padding:8px 12px}
+.tv .plan b{font-size:13px;color:#284718!important}
+.tv .plan .chips{display:flex;flex-wrap:wrap;gap:5px}
+.tv .plan .chips span{font-size:12.5px;padding:2px 8px;border-radius:999px;background:#f3f4f6;color:#374151!important}
+.tv .plan .chips span.new{background:#e4efda;color:#284718!important;font-weight:700}
+.tv .plan .chips span.gone{text-decoration:line-through;color:#9ca3af!important;background:#fafafa}
+.tv .plan small{grid-column:2;font-size:12px;color:#6b7280!important}
+.tv .tl{position:relative;margin:0;padding:0 0 0 18px;list-style:none}
+.tv .tl:before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:2px;background:#dfe9d6}
+.tv .tl li{position:relative;padding:0 0 10px;font-size:13.5px;line-height:1.4;color:#374151!important}
+.tv .tl li:before{content:"";position:absolute;left:-17px;top:5px;width:10px;height:10px;border-radius:50%;
+  background:#fff;border:2px solid #3d6b24}
+.tv .tl li.v:before{background:#3d6b24}
+.tv .tl .d{font:600 12px "Source Code Pro",monospace;color:#284718!important;margin-right:6px}
+.tv .tl .h{font-size:11px;padding:1px 6px;border-radius:999px;background:#eef2ea;color:#4b5563!important;margin-right:6px}
+.tv .tl .vt{font:700 11px "Source Code Pro",monospace;padding:1px 6px;border-radius:5px;background:#3d6b24;color:#fff!important;margin-right:6px}
+.tv .lessons{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:10px}
+.tv .lesson{background:#fff;border:1px solid #dfe9d6;border-radius:12px;padding:10px 12px}
+.tv .lesson h5{margin:0 0 4px;font-size:14.5px;color:#284718!important}
+.tv .lesson p{margin:0;font-size:13px;line-height:1.45;color:#374151!important}
+.tv ul.redo{margin:0;padding-left:20px}
+.tv ul.redo li{font-size:13.5px;line-height:1.45;margin-bottom:4px;color:#374151!important}
+@media (max-width:760px){.tv .vers{grid-template-columns:1fr}.tv .vers .arr{justify-self:center;transform:rotate(90deg);line-height:1}
+  .tv .plan{grid-template-columns:1fr}.tv .plan small{grid-column:1}}
+</style>
+"""
+
+_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+         "novembre", "décembre"]
+_VERSION_DATES = {"2025-05-10": "V1", "2025-06-05": "V2", "2025-06-08": "V3"}
+
+
+def _date_fr(iso):
+    y, m, d = (int(x) for x in iso.split("-"))
+    return f"{d}{'er' if d == 1 else ''} {_MOIS[m - 1]} {y}"
+
+
+def render_journey(ev=None):
+    """Le parcours du projet ; ev = résultats mesurés du modèle chargé (pour la carte V3)."""
+    out = [CSS, JOURNEY_CSS, '<div class="tv">']
+    out.append('<p class="lead">Le modèle de cette page n\'est pas le premier : c\'est la <strong>troisième '
+               'version</strong>, après des semaines d\'essais et d\'erreurs. Voici comment on en est arrivé '
+               'là, et ce que le projet a appris à son auteur.</p>')
+    out.append(f'<blockquote class="big"><b>« Un modèle performant n\'est pas forcément un bon modèle. »</b>'
+               f'<br>{ti.MAIN_LESSON}<cite>Extrait du rapport de projet</cite></blockquote>')
+
+    # Les trois versions
+    out.append('<h4>Trois versions du modèle</h4><div class="vers">')
+    for i, v in enumerate(ti.VERSIONS):
+        shown = v["shown"]
+        if shown is None and ev:
+            ok = sum(p["true"] == p["pred"] for p in ev["real_photos"])
+            shown = (f'{ev["test_accuracy"] * 100:.1f} % sur le test · {ok}/{len(ev["real_photos"])} '
+                     f'vraies photos').replace(".", ",")
+        if i:
+            out.append('<div class="arr">➜</div>')
+        out.append(f'<div class="ver {v["tone"]}"><h5><span>{v["tag"]}</span>{v["title"]}</h5>'
+                   f'<p>{v["what"]}</p>')
+        if shown:
+            out.append(f'<div class="shown">{shown}</div>')
+        out.append(f'<p><span class="lbl">Le problème</span>{v["problem"]}</p>')
+        if v["next"]:
+            out.append(f'<p class="nxt">→ {v["next"]}</p>')
+        out.append('</div>')
+    out.append('</div>')
+
+    # Le choix des fruits
+    out.append('<h4>Les fruits ont changé deux fois</h4><div class="plans">')
+    prev = None
+    for name, fruits, why in ti.FRUIT_PLANS:
+        chips = []
+        if prev:
+            chips += [f'<span class="gone">{f}</span>' for f in prev if f not in fruits]
+        chips += [f'<span class="{"new" if prev and f not in prev else ""}">{f}</span>' for f in fruits]
+        out.append(f'<div class="plan"><b>{name}</b><div class="chips">{"".join(chips)}</div>'
+                   f'<small>{why}</small></div>')
+        prev = fruits
+    out.append('</div>')
+
+    # Le journal
+    first, last = ti.JOURNAL[0][0], ti.JOURNAL[-1][0]
+    out.append(f'<h4>Le journal du projet</h4><p class="axis">Du {_date_fr(first)} au {_date_fr(last)} · '
+               f'plus de {ti.JOURNAL_HOURS} heures de travail</p><ul class="tl">')
+    for date, hours, text in ti.JOURNAL:
+        tag = _VERSION_DATES.get(date)
+        out.append(f'<li class="{"v" if tag else ""}"><span class="d">{_date_fr(date)}</span>'
+                   f'<span class="h">{hours}</span>{f"<span class=vt>{tag}</span>" if tag else ""}{text}</li>')
+    out.append('</ul>')
+
+    # Les leçons
+    out.append('<h4>Ce que j\'ai appris</h4><div class="lessons">')
+    for title, text in ti.LESSONS:
+        out.append(f'<div class="lesson"><h5>{title}</h5><p>{text}</p></div>')
+    out.append('</div>')
+
+    out.append('<h4>Si c\'était à refaire</h4><ul class="redo">')
+    out += [f'<li>{t}</li>' for t in ti.REDO]
+    out.append('</ul></div>')
+    return "".join(out)

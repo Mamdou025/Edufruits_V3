@@ -16,7 +16,7 @@ def load_css(css_file_path):
         css_path = Path(css_file_path)
         
         if not css_path.exists():
-            # Supprimé: st.warning(f"⚠️ Fichier CSS non trouvé: {css_path}")
+            # Supprimé: st.warning(f"Fichier CSS non trouvé: {css_path}")
             return False
         
         with open(css_path, 'r', encoding='utf-8') as f:
@@ -26,7 +26,7 @@ def load_css(css_file_path):
         return True
         
     except Exception:
-        # Supprimé: st.error(f"❌ Erreur lors du chargement du CSS: {e}")
+        # Supprimé: st.error(f"Erreur lors du chargement du CSS: {e}")
         return False
 
 def get_css_path():
@@ -86,4 +86,4 @@ def apply_custom_styles():
         </style>
         """
         st.markdown(fallback_css, unsafe_allow_html=True)
-        # Supprimé: st.info("ℹ️ Styles CSS de base appliqués")
+        # Supprimé: st.info("Styles CSS de base appliqués")

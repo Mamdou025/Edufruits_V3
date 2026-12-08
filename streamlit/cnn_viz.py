@@ -1091,7 +1091,7 @@ def _sample(vals, n):
     return sorted(top + rest[: n - len(top)])
 
 
-def render_classifier(acts, weights, classes, emojis):
+def render_classifier(acts, weights, classes, abbr):
     """Animation de la classification : 256 -> 512 -> 256 -> 5 scores -> softmax -> décision."""
     gap = acts["global_average_pooling2d"]
     d1, d2 = acts["dense"], acts["dense_1"]
@@ -1136,7 +1136,7 @@ def render_classifier(acts, weights, classes, emojis):
         col = "#8fbf74" if v >= 0 else "#c4b5fd"
         origin = "left" if v >= 0 else "right"
         num = f"{v:+.2f}".replace("-", "−")
-        rows.append(f'<span class="fr">{emojis[c]} {classes[c]}</span><div class="track">'
+        rows.append(f'<span class="fr">{classes[c]}</span><div class="track">'
                     f'<div class="bar sc{c}" style="left:{left:.1f}%;width:{100 * abs(v) / span:.1f}%;background:{col};'
                     f'transform-origin:{origin}"></div>'
                     f'<span class="zl" style="left:{zero:.1f}%"></span></div><span class="num">{num}</span>')
@@ -1154,7 +1154,7 @@ def render_classifier(acts, weights, classes, emojis):
     rows = []
     for c in range(len(classes)):
         p = float(probs[c]) * 100
-        rows.append(f'<span class="fr">{emojis[c]} {classes[c]}</span><div class="track">'
+        rows.append(f'<span class="fr">{classes[c]}</span><div class="track">'
                     f'<div class="bar pb{c}" style="left:0;width:{max(p, 0.4):.1f}%;background:'
                     f'{"#a16207" if c == int(np.argmax(probs)) else "#8fbf74"}"></div></div>'
                     f'<span class="num">{p:.1f} %</span>')
@@ -1172,7 +1172,7 @@ def render_classifier(acts, weights, classes, emojis):
     best = int(np.argmax(probs))
     second = int(np.argsort(probs)[::-1][1])
     s = a.scene("Décision", (
-        f'<div class="row"><div class="win wn"><span class="em">{emojis[best]}</span>'
+        f'<div class="row"><div class="win wn">'
         f'<span class="nm">{classes[best]}</span><span class="pc">{probs[best] * 100:.1f} %</span></div></div>'
         + _caption("La décision du réseau",
                    f"Le fruit au plus fort pourcentage l'emporte : <strong>{classes[best]}</strong>. "
@@ -1210,7 +1210,7 @@ ARCH_CSS = """
 .cv .mnet img{position:absolute;inset:0;width:100%;height:100%;display:block}
 .cv .mnet i{position:absolute;width:var(--d);height:var(--d);border-radius:50%;border:1px solid #fff;
   transform:translate(-50%,-50%);box-sizing:border-box}
-.cv .mnet span{position:absolute;transform:translate(-50%,-50%);font-size:13px;line-height:1}
+.cv .mnet span{position:absolute;transform:translate(-50%,-50%);font:600 10px/1 "Source Code Pro",monospace;color:var(--mute)!important}
 .cv .gapv{display:flex;flex-direction:column;align-items:center;gap:4px}
 .cv .gr{display:flex;align-items:center;gap:3px}
 .cv .gr img{width:20px;height:20px;border-radius:3px;image-rendering:pixelated;display:block}
@@ -1295,7 +1295,7 @@ def _gap_vis(fmaps, gap, channels):
     return f'<div class="gapv">{rows}<span class="gm">⋮ ×256</span></div>'
 
 
-def render_architecture(model, image_array, acts, classes, emojis):
+def render_architecture(model, image_array, acts, classes, abbr):
     """Schéma animé de tout le réseau, construit avec les vrais tenseurs de l'image."""
     rgb_src, _ = _rgb_channels(image_array)
     params = _stage_params(model)
@@ -1332,7 +1332,7 @@ def render_architecture(model, image_array, acts, classes, emojis):
     fills = ["#a16207" if c == best else "#8fbf74" for c in range(len(classes))]
     diam = [5 + 9 * float(probs[c]) for c in range(len(classes))]
     cards.append(("Sortie", "5", "softmax",
-                  _mini_net(d2[i2], probs, W3[i2, :], diam, fills, xr=46, labels=emojis)))
+                  _mini_net(d2[i2], probs, W3[i2, :], diam, fills, xr=46, labels=abbr)))
     a.shared = '<div class="arch">' + "".join(
         f'<div class="ac a{i}"><span class="no">{i + 1}</span><div class="vis">{vis}</div>'
         f'<span class="nm">{nm}</span><span class="dm">{dm}</span><span class="op2">{op}</span></div>'
@@ -1372,7 +1372,7 @@ def render_architecture(model, image_array, acts, classes, emojis):
     a.scene("Sortie", _caption(
         "9 · La sortie",
         f"5 neurones, un par fruit, puis softmax : plus le point est gros, plus le pourcentage est élevé. "
-        f"Pour votre image : <strong>{emojis[best]} {classes[best]} à {probs[best] * 100:.1f} %</strong>."))
+        f"Pour votre image : <strong>{classes[best]} à {probs[best] * 100:.1f} %</strong>."))
 
     stages = [("Entrée", 100, 3)] + [(f"Bloc {i + 1}", h, c) for i, (h, c) in enumerate(sizes)]
     bars = lambda key, mx, col: "".join(
