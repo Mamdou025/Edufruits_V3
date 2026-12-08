@@ -341,10 +341,10 @@ class EduFruitTrainer:
         # Entraînement
         self.history = self.model.fit(
             train_generator,
-            steps_per_epoch=train_generator.samples // batch_size,
+            # pas de steps_per_epoch / validation_steps : avec Keras 3, « samples // batch_size » laisse un
+            # lot en trop, et une époque sur deux ne s'entraînait plus que sur 1 lot (« input ran out of data »)
             epochs=epochs,
             validation_data=validation_generator,
-            validation_steps=validation_generator.samples // batch_size,
             callbacks=callbacks,
             class_weight=class_weights,
             verbose=1
