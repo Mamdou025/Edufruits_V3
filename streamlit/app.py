@@ -563,6 +563,19 @@ def results_html(model_name):
 
 
 @st.cache_data(show_spinner=False)
+def curves_html(model_name):
+    """Courbes du modèle chargé, sinon celles de l'entraînement le plus récent."""
+    path = training_info.history_path(model_name) if model_name else None
+    if not path or not path.exists():
+        found = sorted(training_info.MODELS_DIR.glob("*.history.json"))
+        if not found:
+            return None, None
+        path = found[-1]
+    hist = json.loads(path.read_text(encoding="utf-8"))
+    return training_viz.render_curves(hist), hist.get("best_model", path.name)
+
+
+@st.cache_data(show_spinner=False)
 def journey_html(model_name):
     return training_viz.render_journey(load_eval(model_name) if model_name else None)
 
@@ -593,12 +606,12 @@ def show_model_banner(explorer):
 
 
 def show_real_model(explorer):
-    """Section « Le vrai modèle » : 5 onglets."""
+    """Section « Le vrai modèle » : 6 onglets."""
     name = getattr(explorer, "model_name", None)
     st.markdown("Tout ce que vous voyez sur cette page est calculé par un **vrai réseau de neurones**, "
                 "entraîné sur des milliers de photos. Voici d'où il vient et ce qu'il vaut.")
-    t_data, t_aug, t_res, t_path, t_dl = st.tabs(["Les données", "L'augmentation", "Les résultats",
-                                                 "Le parcours", "Télécharger le modèle"])
+    t_data, t_aug, t_curves, t_res, t_path, t_dl = st.tabs(
+        ["Les données", "L'augmentation", "Les courbes", "Les résultats", "Le parcours", "Télécharger le modèle"])
     with t_data:
         st.html(dataset_html())
         st.caption("Données : Fruits-360, Mihai Oltean (2017-), licence CC BY-SA 4.0 · "
@@ -607,6 +620,15 @@ def show_real_model(explorer):
                    "et une forme trop proche du citron.")
     with t_aug:
         st.html(augmentation_html(0))
+    with t_curves:
+        html, source = curves_html(name)
+        if html:
+            if source != name:
+                st.caption(f"Le modèle chargé n'a pas d'historique enregistré : ces courbes viennent d'un "
+                           f"réentraînement avec le même script et les mêmes réglages (`{source}`).")
+            st.html(html)
+        else:
+            st.info("Aucune courbe enregistrée : lancez `python scripts/train_edufruitsV3.py --epochs 50`.")
     with t_res:
         html = results_html(name) if name else None
         if html:

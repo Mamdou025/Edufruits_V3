@@ -14,7 +14,7 @@ from tensorflow.keras.layers import (
 from tensorflow.keras.optimizers import Adam
 from tensorflow.keras.preprocessing.image import ImageDataGenerator
 from tensorflow.keras.callbacks import (
-    ModelCheckpoint, EarlyStopping, ReduceLROnPlateau, TensorBoard
+    Callback, ModelCheckpoint, EarlyStopping, ReduceLROnPlateau, TensorBoard
 )
 from tensorflow.keras.regularizers import l2
 import numpy as np
@@ -27,9 +27,30 @@ from sklearn.metrics import classification_report, confusion_matrix
 import json
 
 
+class HistoryJSON(Callback):
+    """Écrit les courbes d'apprentissage (une valeur par époque) dans un fichier JSON,
+    mis à jour à chaque époque : la page Streamlit les affiche dans l'onglet « Les courbes »."""
+
+    def __init__(self, path, meta):
+        super().__init__()
+        self.path, self.meta, self.epochs = path, meta, []
+
+    def on_epoch_end(self, epoch, logs=None):
+        logs = dict(logs or {})
+        lr = self.model.optimizer.learning_rate
+        logs["learning_rate"] = float(lr.numpy() if hasattr(lr, "numpy") else lr)
+        self.epochs.append({"epoch": epoch + 1, "time": datetime.now().isoformat(timespec="seconds"),
+                            **{k: round(float(v), 6) for k, v in logs.items()}})
+        with open(self.path, "w", encoding="utf-8") as f:
+            json.dump({**self.meta, "epochs": self.epochs}, f, indent=1)
+
+
 class EduFruitTrainer:
-    def __init__(self):
+    def __init__(self, seed=42):
         """Initialiser EduFruit V3"""
+        # Graines fixées : deux entraînements identiques donnent les mêmes courbes (sur le même matériel)
+        self.seed = seed
+        tf.keras.utils.set_random_seed(seed)
         self.classes = ['Pomme', 'Banane', 'Avocat', 'Concombre', 'Citron']
         self.num_classes = len(self.classes)
         self.img_size = (100, 100)
@@ -285,7 +306,11 @@ class EduFruitTrainer:
         # Callbacks
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         
+        meta = {"best_model": f"edufruit_best_{timestamp}.h5", "seed": self.seed, "batch_size": batch_size,
+                "max_epochs": epochs, "train_samples": train_generator.samples,
+                "validation_samples": validation_generator.samples, "validation_dir": "Test"}
         callbacks = [
+            HistoryJSON(f'models/edufruit_best_{timestamp}.history.json', meta),
             ModelCheckpoint(
                 f'models/edufruit_best_{timestamp}.h5',
                 monitor='val_accuracy',
@@ -307,7 +332,7 @@ class EduFruitTrainer:
             ),
             TensorBoard(
                 log_dir=f'outputs/logs/tensorboard_{timestamp}',
-                histogram_freq=1
+                histogram_freq=0
             )
         ]
         
@@ -384,8 +409,14 @@ def main():
     print("🍎 EDUFRUIT V3 - ENTRAÎNEMENT")
     print("🍎" * 20)
     
+    import argparse
+    parser = argparse.ArgumentParser(description="Entraîner EduFruit V3")
+    parser.add_argument("--epochs", type=int, help="nombre maximal d'époques (sinon : menu)")
+    parser.add_argument("--seed", type=int, default=42, help="graine aléatoire")
+    args = parser.parse_args()
+
     # Créer l'instance
-    trainer = EduFruitTrainer()
+    trainer = EduFruitTrainer(seed=args.seed)
     
     # Choix rapide
     print("\n🎯 Options d'entraînement:")
@@ -393,7 +424,7 @@ def main():
     print("2. Entraînement court (15 epochs)")
     print("3. Entraînement complet (50 epochs)")
     
-    choice = input("\nChoisissez (1/2/3): ").strip()
+    choice = {5: "1", 15: "2"}.get(args.epochs, "3") if args.epochs else input("\nChoisissez (1/2/3): ").strip()
     
     if choice == "1":
         epochs = 5
@@ -402,7 +433,7 @@ def main():
         epochs = 15
         print("⚡ Mode entraînement court")
     else:
-        epochs = 50
+        epochs = args.epochs or 50
         print("🚀 Mode entraînement complet")
     
     # Lancer l'entraînement

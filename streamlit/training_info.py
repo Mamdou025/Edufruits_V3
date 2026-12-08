@@ -65,6 +65,11 @@ def image_paths(split, fruit):
                   for p in (DATASET_DIR / split / variety).glob("*.jpg"))
 
 
+def history_path(model_file):
+    """Courbes d'apprentissage enregistrées par scripts/train_edufruitsV3.py."""
+    return MODELS_DIR / (Path(model_file).stem + ".history.json")
+
+
 def eval_path(model_file):
     """Fichier de résultats associé à un modèle : models/<nom>.eval.json."""
     return MODELS_DIR / (Path(model_file).stem + ".eval.json")
@@ -75,24 +80,25 @@ def eval_path(model_file):
 # ---------------------------------------------------------------------------
 
 VERSIONS = [
-    {"tag": "V1", "title": "Le modèle trop parfait", "tone": "ko",
-     "what": "Un petit CNN : 2 couches de convolution, Flatten, 2 couches denses.",
-     "shown": "100 % de bonnes réponses en 30 époques",
+    {"tag": "V1", "date": "mai 2025", "title": "Le modèle trop parfait", "tone": "ko",
+     "score": "100 %", "real": "rien de reconnu",
+     "what": "Un petit CNN : 2 couches de convolution, Flatten, 2 couches denses. 100 % de bonnes "
+             "réponses en 30 époques.",
      "problem": "Un découpage <code>train_test_split()</code> refait sur un jeu de données déjà séparé en "
                 "Training/Test : les mêmes fruits se retrouvaient des deux côtés (<b>fuite de données</b>). "
                 "Sur de vraies photos, le modèle ne reconnaissait rien.",
      "next": "Refaire la séparation des données et se méfier des chiffres parfaits."},
-    {"tag": "V2", "title": "Plus solide, encore trompeur", "tone": "warn",
+    {"tag": "V2", "date": "juin 2025", "title": "Plus solide, encore trompeur", "tone": "warn",
+     "score": "≈ 100 %", "real": "pas mieux",
      "what": "Ajout de BatchNormalization, Dropout, régularisation L2 et Global Average Pooling. "
-             "Respect des dossiers Training/ et Test/.",
-     "shown": "Apprentissage plus stable, chiffres toujours parfaits",
+             "Respect des dossiers Training/ et Test/. Apprentissage plus stable, chiffres toujours parfaits.",
      "problem": "Pour équilibrer les fruits, des images avaient été <b>supprimées</b> (même nombre par classe) : "
                 "moins d'exemples, moins de variété. Les bons chiffres ne se retrouvaient pas en conditions réelles.",
      "next": "Garder toutes les images et rééquilibrer autrement."},
-    {"tag": "V3", "title": "Le modèle de cette page", "tone": "ok",
+    {"tag": "V3", "date": "juin-juillet 2025", "title": "Le modèle de cette page", "tone": "ok",
+     "score": None, "real": None,  # remplis avec les résultats mesurés
      "what": "19 variétés regroupées en 5 fruits, 4 blocs de convolution, <b>poids par classe</b> au lieu de "
              "supprimer des images, augmentation forte, tests sur de vraies photos.",
-     "shown": None,  # rempli avec les résultats mesurés
      "problem": "Reste fragile hors du jeu de données : fond, ombre et cadrage changent tout "
                 "(voir les citrons ratés dans l'onglet Résultats).",
      "next": None},

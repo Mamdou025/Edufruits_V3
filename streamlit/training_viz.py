@@ -301,21 +301,23 @@ JOURNEY_CSS = """
   border-radius:0 12px 12px 0;font-size:15.5px;line-height:1.5;color:#1f2937!important}
 .tv blockquote.big b{color:#284718!important;font-size:17px}
 .tv blockquote.big cite{display:block;margin-top:6px;font-size:12px;font-style:normal;color:#6b7280!important}
-.tv .vers{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:8px;align-items:stretch}
-.tv .vers .arr{align-self:center;font-size:20px;color:#9ca3af!important}
-.tv .ver{background:#fff;border:1px solid #dfe9d6;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.4}
-.tv .ver.ko{border-top:4px solid #dc2626}.tv .ver.warn{border-top:4px solid #d97706}
-.tv .ver.ok{border-top:4px solid #3d6b24;background:#f8fbf5}
-.tv .ver h5{margin:0 0 6px;font-size:15px;color:#284718!important;display:flex;gap:8px;align-items:center}
-.tv .ver h5 span{font:700 12px "Source Code Pro",monospace;padding:2px 7px;border-radius:6px;color:#fff!important}
-.tv .ver.ko h5 span{background:#dc2626}.tv .ver.warn h5 span{background:#d97706}.tv .ver.ok h5 span{background:#3d6b24}
-.tv .ver p{margin:0 0 6px;color:#374151!important}
-.tv .ver .shown{display:inline-block;font-weight:700;font-size:12.5px;padding:3px 8px;border-radius:999px;
-  margin:0 0 6px;background:#eef2ea;color:#284718!important}
-.tv .ver.ko .shown{background:#fde8e8;color:#991b1b!important}.tv .ver.warn .shown{background:#fdf1df;color:#92400e!important}
-.tv .ver .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;color:#6b7280!important;display:block}
-.tv .ver .nxt{color:#284718!important;font-weight:600;margin:0}
-.tv .ver code{font-size:11.5px;background:#f3f4f6;padding:0 3px;border-radius:4px;color:#374151!important}
+.tv .vers{display:grid;grid-template-columns:repeat(3,1fr);margin:4px 0 6px;border-top:1px solid #e5e7eb;
+  border-bottom:1px solid #e5e7eb}
+.tv .ver{padding:12px 18px 14px;font-size:13.5px;line-height:1.5}
+.tv .ver+.ver{border-left:1px solid #e5e7eb}
+.tv .ver:first-child{padding-left:0}.tv .ver:last-child{padding-right:0}
+.tv .ver .vn{font:700 30px/1 "Source Code Pro",monospace;letter-spacing:-.02em}
+.tv .ver.ko .vn,.tv .ver.ko .fig b{color:#b91c1c!important}
+.tv .ver.warn .vn,.tv .ver.warn .fig b{color:#b45309!important}
+.tv .ver.ok .vn,.tv .ver.ok .fig b{color:#3d6b24!important}
+.tv .ver .when{font-size:12px;color:#6b7280!important;margin-left:8px}
+.tv .ver h5{margin:6px 0 8px;font-size:15px;font-weight:700;color:#1f2937!important}
+.tv .ver .figs{display:flex;gap:22px;margin:0 0 10px;padding:6px 0 8px;border-bottom:1px dashed #e5e7eb}
+.tv .ver .fig b{display:block;font-size:19px;font-weight:700;line-height:1.2}
+.tv .ver .fig span{font-size:11.5px;color:#6b7280!important}
+.tv .ver p{margin:0 0 8px;color:#374151!important}
+.tv .ver p i{font-style:normal;font-weight:700;color:#1f2937!important}
+.tv .ver code{font-size:12px;background:#f3f4f6;padding:0 3px;border-radius:3px;color:#374151!important}
 .tv .plans{display:grid;gap:8px}
 .tv .plan{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;align-items:center;background:#fff;
   border:1px solid #dfe9d6;border-radius:12px;padding:8px 12px}
@@ -340,7 +342,8 @@ JOURNEY_CSS = """
 .tv .lesson p{margin:0;font-size:13px;line-height:1.45;color:#374151!important}
 .tv ul.redo{margin:0;padding-left:20px}
 .tv ul.redo li{font-size:13.5px;line-height:1.45;margin-bottom:4px;color:#374151!important}
-@media (max-width:760px){.tv .vers{grid-template-columns:1fr}.tv .vers .arr{justify-self:center;transform:rotate(90deg);line-height:1}
+@media (max-width:760px){.tv .vers{grid-template-columns:1fr}.tv .ver,.tv .ver:first-child,.tv .ver:last-child{padding:12px 0}
+  .tv .ver+.ver{border-left:0;border-top:1px solid #e5e7eb}
   .tv .plan{grid-template-columns:1fr}.tv .plan small{grid-column:1}}
 </style>
 """
@@ -364,24 +367,20 @@ def render_journey(ev=None):
     out.append(f'<blockquote class="big"><b>« Un modèle performant n\'est pas forcément un bon modèle. »</b>'
                f'<br>{ti.MAIN_LESSON}<cite>Extrait du rapport de projet</cite></blockquote>')
 
-    # Les trois versions
+    # Les trois versions : le score affiché à l'époque face au résultat sur de vraies photos
     out.append('<h4>Trois versions du modèle</h4><div class="vers">')
-    for i, v in enumerate(ti.VERSIONS):
-        shown = v["shown"]
-        if shown is None and ev:
+    for v in ti.VERSIONS:
+        score, real = v["score"], v["real"]
+        if score is None and ev:
             ok = sum(p["true"] == p["pred"] for p in ev["real_photos"])
-            shown = (f'{ev["test_accuracy"] * 100:.1f} % sur le test · {ok}/{len(ev["real_photos"])} '
-                     f'vraies photos').replace(".", ",")
-        if i:
-            out.append('<div class="arr">➜</div>')
-        out.append(f'<div class="ver {v["tone"]}"><h5><span>{v["tag"]}</span>{v["title"]}</h5>'
-                   f'<p>{v["what"]}</p>')
-        if shown:
-            out.append(f'<div class="shown">{shown}</div>')
-        out.append(f'<p><span class="lbl">Le problème</span>{v["problem"]}</p>')
-        if v["next"]:
-            out.append(f'<p class="nxt">→ {v["next"]}</p>')
-        out.append('</div>')
+            score = f'{ev["test_accuracy"] * 100:.1f} %'.replace(".", ",")
+            real = f'{ok}/{len(ev["real_photos"])} photos'
+        figs = (f'<div class="figs"><div class="fig"><b>{score}</b><span>score affiché</span></div>'
+                f'<div class="fig"><b>{real}</b><span>sur de vraies photos</span></div></div>') if score else ""
+        nxt = f'<p><i>Ensuite :</i> {v["next"][0].lower()}{v["next"][1:]}</p>' if v["next"] else ""
+        out.append(f'<div class="ver {v["tone"]}"><span class="vn">{v["tag"]}</span><span class="when">{v["date"]}</span>'
+                   f'<h5>{v["title"]}</h5>{figs}<p>{v["what"]}</p>'
+                   f'<p><i>Le problème :</i> {v["problem"]}</p>{nxt}</div>')
     out.append('</div>')
 
     # Le choix des fruits
@@ -416,4 +415,130 @@ def render_journey(ev=None):
     out.append('<h4>Si c\'était à refaire</h4><ul class="redo">')
     out += [f'<li>{t}</li>' for t in ti.REDO]
     out.append('</ul></div>')
+    return "".join(out)
+
+
+# ---------------------------------------------------------------------------
+# Onglet « Les courbes » : l'historique réel d'un entraînement (models/<nom>.history.json)
+# ---------------------------------------------------------------------------
+
+CURVE_COLORS = {"train": "#3d6b24", "val": "#2563eb"}   # validés daltonisme (dataviz validate_palette)
+
+CURVES_CSS = """
+<style>
+.tv .legend{display:flex;gap:18px;font-size:13px;margin:4px 0 8px;color:#374151!important}
+.tv .legend span{display:inline-flex;align-items:center;gap:6px}
+.tv .legend i{display:inline-block;width:18px;height:2px;border-radius:1px}
+.tv .legend i.best{height:12px;width:0;border-left:1px dashed #6b7280}
+.tv .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:22px}
+.tv .chart h5{margin:0 0 6px;font-size:14px;color:#1f2937!important}
+.tv .plot{position:relative;height:210px;margin:24px 84px 22px 44px}
+.tv .plot img{position:absolute;inset:0;width:100%;height:100%}
+.tv .plot .yl,.tv .plot .xl{position:absolute;font:11px "Source Code Pro",monospace;color:#6b7280!important;white-space:nowrap}
+.tv .plot .yl{right:100%;margin-right:6px;transform:translateY(-50%)}
+.tv .plot .xl{top:100%;margin-top:4px;transform:translateX(-50%)}
+.tv .plot .end{position:absolute;left:100%;margin-left:5px;transform:translateY(-50%);font-size:11px;font-weight:700;
+  color:#374151!important;white-space:nowrap}
+.tv .plot .hit{position:absolute;top:0;bottom:0;cursor:crosshair}
+.tv .plot .hit:hover{background:rgba(31,41,55,.06)}
+.tv .plot .bl{position:absolute;top:-17px;transform:translateX(-50%);font-size:10.5px;color:#4b5563!important;
+  background:#fff;padding:0 3px;white-space:nowrap}
+.tv .plot .lr{position:absolute;bottom:2px;transform:translateX(-50%);font:600 10px/1 "Source Code Pro",monospace;
+  color:#6b7280!important}
+.tv .facts{margin:2px 0 10px;font-size:14px;line-height:1.6;color:#374151!important}
+.tv .facts b{color:#1f2937!important}
+.tv details{margin-top:10px;font-size:13px}
+.tv details summary{cursor:pointer;color:#284718!important;font-weight:600}
+.tv details table{margin-top:6px;max-width:none}
+</style>
+"""
+
+
+def _pct(v, d=1):
+    return f"{v * 100:.{d}f} %".replace(".", ",")
+
+
+def _line_chart(title, series, epochs, lo, hi, ticks, fmt, best, lr_drops):
+    """Petit graphique en lignes : SVG en data-URI (st.html retire le <svg> en ligne) + étiquettes HTML."""
+    n = len(epochs)
+    W, H = 100.0, 100.0
+    x = (lambda i: W * i / (n - 1)) if n > 1 else (lambda i: W / 2)
+    y = lambda v: H * (1 - (min(max(v, lo), hi) - lo) / (hi - lo))   # noqa: E731
+    grid = "".join(f"<line x1='0' x2='{W}' y1='{y(t):.2f}' y2='{y(t):.2f}' stroke='#e5e7eb' stroke-width='1' "
+                   f"vector-effect='non-scaling-stroke'/>" for t in ticks)
+    bx = x(best)
+    lines = grid + (f"<line x1='{bx:.2f}' x2='{bx:.2f}' y1='0' y2='{H}' stroke='#6b7280' stroke-width='1' "
+                    f"stroke-dasharray='3 3' vector-effect='non-scaling-stroke'/>")
+    for _, color, vals in series:
+        pts = " ".join(f"{x(i):.2f},{y(v):.2f}" for i, v in enumerate(vals))
+        lines += (f"<polyline points='{pts}' fill='none' stroke='{color}' stroke-width='2' stroke-linejoin='round' "
+                  f"stroke-linecap='round' vector-effect='non-scaling-stroke'/>")
+    from cnn_viz import _svg_src
+    html = [f'<div class="chart"><h5>{title}</h5><div class="plot"><img src="{_svg_src(lines, W, H)}" alt="">']
+    html += [f'<span class="yl" style="top:{y(t):.1f}%">{fmt(t)}</span>' for t in ticks]
+    step = max(1, round(n / 6 / 5) * 5) if n > 12 else max(1, n // 6)
+    html += [f'<span class="xl" style="left:{x(i):.1f}%">{epochs[i]}</span>' for i in range(0, n, step)]
+    html.append(f'<span class="bl" style="left:{bx:.1f}%">meilleure</span>')
+    html += [f'<span class="lr" style="left:{x(i):.1f}%" title="Taux d\'apprentissage divisé par 2">÷2</span>'
+             for i in lr_drops]
+    # étiquettes directes en bout de ligne, écartées si elles se chevauchent
+    ends = sorted(((y(vals[-1]), name) for name, _, vals in series))
+    if len(ends) == 2 and ends[1][0] - ends[0][0] < 9:
+        mid = (ends[0][0] + ends[1][0]) / 2
+        ends = [(mid - 4.5, ends[0][1]), (mid + 4.5, ends[1][1])]
+    html += [f'<span class="end" style="top:{t:.1f}%">{name}</span>' for t, name in ends]
+    # survol : une bande par époque, avec les valeurs
+    w = W / n
+    for i in range(n):
+        vals = " · ".join(f"{name} {fmt(v[i])}" for name, _, v in series)
+        html.append(f'<span class="hit" style="left:{max(0, x(i) - w / 2):.2f}%;width:{w:.2f}%" '
+                    f'title="Époque {epochs[i]} : {vals}"></span>')
+    html.append('</div></div>')
+    return "".join(html)
+
+
+def render_curves(hist):
+    """Les courbes d'apprentissage enregistrées pendant l'entraînement."""
+    ep = hist["epochs"]
+    epochs = [e["epoch"] for e in ep]
+    acc, vacc = [e["accuracy"] for e in ep], [e["val_accuracy"] for e in ep]
+    loss, vloss = [e["loss"] for e in ep], [e["val_loss"] for e in ep]
+    lr = [e.get("learning_rate", 0) for e in ep]
+    best = max(range(len(ep)), key=lambda i: (vacc[i], -i))
+    lr_drops = [i for i in range(1, len(ep)) if lr[i] < lr[i - 1] * 0.99]
+    stopped = len(ep) < hist.get("max_epochs", len(ep))
+
+    out = [CSS, CURVES_CSS, '<div class="tv">']
+    out.append('<p class="lead">Pendant l\'entraînement, le réseau voit toutes les images d\'entraînement une fois par '
+               '<strong>époque</strong>, puis on mesure ses progrès sur des images qu\'il n\'apprend pas '
+               '(la <strong>validation</strong>). Voici les vraies courbes, enregistrées époque par époque.</p>')
+    facts = [f'<b>{len(ep)}</b> époques' + (f' (arrêt anticipé, maximum {hist["max_epochs"]})' if stopped else ""),
+             f'meilleure époque : <b>{epochs[best]}</b>, avec <b>{_pct(vacc[best])}</b> en validation',
+             f'{hist.get("train_samples", "?")} images d\'entraînement, {hist.get("validation_samples", "?")} '
+             f'de validation, par lots de {hist.get("batch_size", 32)}']
+    if lr_drops:
+        facts.append(f'taux d\'apprentissage divisé par 2 à {len(lr_drops)} reprise(s) (÷2 sur les graphiques)')
+    out.append('<p class="facts">' + " · ".join(facts) + '</p>')
+    out.append(f'<div class="legend"><span><i style="background:{CURVE_COLORS["train"]}"></i>entraînement '
+               f'(images déformées)</span><span><i style="background:{CURVE_COLORS["val"]}"></i>validation '
+               f'(images intactes)</span><span><i class="best"></i>meilleure époque, celle gardée</span></div>')
+    hi_loss = max(max(loss), max(vloss))
+    step = 0.5 if hi_loss <= 3 else 1.0
+    top = step * (int(hi_loss / step) + 1)
+    out.append('<div class="charts">')
+    out.append(_line_chart("Bonnes réponses (plus haut = mieux)",
+                           [("entraînement", CURVE_COLORS["train"], acc), ("validation", CURVE_COLORS["val"], vacc)],
+                           epochs, 0.0, 1.0, [0, .25, .5, .75, 1], lambda v: f"{v * 100:.0f} %", best, lr_drops))
+    out.append(_line_chart("Erreur, ou « perte » (plus bas = mieux)",
+                           [("entraînement", CURVE_COLORS["train"], loss), ("validation", CURVE_COLORS["val"], vloss)],
+                           epochs, 0.0, top, [round(t * step, 2) for t in range(int(top / step) + 1)],
+                           lambda v: f"{v:.1f}".replace(".", ","), best, lr_drops))
+    out.append('</div>')
+    rows = "".join(f'<tr{" class=cur" if i == best else ""}><td class=n>{epochs[i]}</td><td class=n>{_pct(acc[i])}</td>'
+                   f'<td class=n>{_pct(vacc[i])}</td><td class=n>{loss[i]:.3f}</td><td class=n>{vloss[i]:.3f}</td>'
+                   f'<td class=n>{lr[i]:.0e}</td></tr>' for i in range(len(ep)))
+    out.append('<details><summary>Voir toutes les valeurs</summary><table><tr><th>Époque</th><th>Entraînement</th>'
+               '<th>Validation</th><th>Perte entr.</th><th>Perte valid.</th><th>Taux d\'appr.</th></tr>'
+               f'{rows}</table></details>')
+    out.append('</div>')
     return "".join(out)
