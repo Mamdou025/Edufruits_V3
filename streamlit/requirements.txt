@@ -1,5 +1,14 @@
-streamlit
-tf-nightly
-matplotlib
-opencv-python-headless
-plotly
+# Used by Streamlit Community Cloud (it prefers the requirements file next to app.py).
+# TensorFlow 2.22 has wheels for Python 3.10-3.14, so this works whatever Python
+# version the app is deployed with. The models were trained with TF 2.19 (see the
+# root requirements.txt); predictions were checked to be identical on TF 2.22.
+streamlit==1.46.0
+tensorflow==2.22.0
+keras==3.16.0
+numpy>=2.1,<2.6
+protobuf==6.33.6
+h5py>=3.14,<3.16
+pandas==2.3.3
+matplotlib==3.11.2
+plotly==7.2.0
+Pillow==11.3.0

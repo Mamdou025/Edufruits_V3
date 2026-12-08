@@ -25,7 +25,7 @@ def load_css(css_file_path):
         st.markdown(f'<style>{css_content}</style>', unsafe_allow_html=True)
         return True
         
-    except Exception as e:
+    except Exception:
         # Supprimé: st.error(f"❌ Erreur lors du chargement du CSS: {e}")
         return False
 

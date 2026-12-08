@@ -29,8 +29,8 @@ outputs/
 .DS_Store
 Thumbs.db
 
-# Streamlit
-.streamlit/
+# Streamlit : les secrets restent locaux, le thème (config.toml) est partagé
+.streamlit/secrets.toml
 
 # Jupyter
 .ipynb_checkpoints/

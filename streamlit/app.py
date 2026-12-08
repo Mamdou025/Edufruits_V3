@@ -9,31 +9,17 @@ import streamlit as st
 import tensorflow as tf
 from tensorflow.keras.models import load_model
 import numpy as np
-import matplotlib.pyplot as plt
-import cv2
-from PIL import Image, ImageFilter, ImageEnhance
+from PIL import Image, ImageOps
 import plotly.express as px
 import plotly.graph_objects as go
 import pandas as pd
 import os
+import re
 import glob
 from pathlib import Path
 
-#importer des illustrations 
-import architecture_images
-
-
-# Debug the path detection
-
-
-# Smart path detection with debug
-if os.path.exists("images"):
-    image_path = "images/"
-else:
-    image_path = "streamlit/images/"
-    
-
-# Import du chargeur CSS
+# Animations construites à partir des vraies activations du modèle
+import cnn_viz
 from css_loader import apply_custom_styles
 
 # Configuration de la page
@@ -41,7 +27,7 @@ st.set_page_config(
     page_title="EduFruit V3 - Explorateur CNN",
     page_icon="🍎",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="auto"
 )
 
 # Appliquer les styles CSS
@@ -53,7 +39,6 @@ class EduFruitExplorer:
         self.classes = ['Pomme', 'Banane', 'Avocat', 'Concombre', 'Citron']
         self.class_emojis = ['🍎', '🍌', '🥑', '🥒', '🍋']
         self.model = None
-        self.feature_extractor = None
         self.models_dir = self.get_models_directory()
         
     def get_models_directory(self):
@@ -219,6 +204,7 @@ class EduFruitExplorer:
                 
                 if latest_best_model_path:
                     self.model = self.load_model(latest_best_model_path)
+                    self.model_name = Path(latest_best_model_path).name
                     if self.model:
                         st.success(f" Modèle 'best' chargé automatiquement: {os.path.basename(latest_best_model_path)}")
                         return True
@@ -246,6 +232,7 @@ class EduFruitExplorer:
                     return False
                 
                 self.model = self.load_model(latest_model_path)
+                self.model_name = Path(latest_model_path).name
                 if self.model:
                     st.info(f"📁 Modèle alternatif chargé: {os.path.basename(latest_model_path)}")
                     return True
@@ -256,7 +243,7 @@ class EduFruitExplorer:
                 return False
                     
         except Exception as e:
-            st.error(f"❌ Erreur lors du chargement automatique:")
+            st.error("❌ Erreur lors du chargement automatique:")
             st.error(f"   Type: {type(e).__name__}")
             st.error(f"   Message: {str(e)}")
             return False
@@ -309,7 +296,7 @@ class EduFruitExplorer:
                         )
                         st.info("✅ Modèle chargé avec safe_mode")
                     except Exception as e3:
-                        st.error(f"❌ Toutes les méthodes ont échoué:")
+                        st.error("❌ Toutes les méthodes ont échoué:")
                         st.error(f"   - Méthode 1: {str(e1)[:80]}...")
                         st.error(f"   - Méthode 2: {str(e2)[:80]}...")
                         st.error(f"   - Méthode 3: {str(e3)[:80]}...")
@@ -348,7 +335,7 @@ class EduFruitExplorer:
                 return model
                 
         except Exception as e:
-            st.error(f"❌ Erreur critique lors du chargement du modèle:")
+            st.error("❌ Erreur critique lors du chargement du modèle:")
             st.error(f"   Type d'erreur: {type(e).__name__}")
             st.error(f"   Message: {str(e)}")
             st.error(f"   Fichier: {model_path}")
@@ -382,171 +369,6 @@ class EduFruitExplorer:
         image_array = np.expand_dims(image_array, axis=0)
         
         return image_array
-    
-    def apply_preprocessing_filters(self, image):
-        """Applique le préprocessing avec visualisation des étapes"""
-        results = {}
-        
-        # 1. Image originale
-        results['original'] = image
-        
-        # 2. Redimensionnement à 100x100
-        resized = image.resize((100, 100), Image.Resampling.LANCZOS)
-        results['resized'] = resized
-        
-        # 3. Normalisation de luminosité
-        enhancer = ImageEnhance.Brightness(resized)
-        brightness_enhanced = enhancer.enhance(1.2)
-        results['brightness'] = brightness_enhanced
-        
-        # 4. Image finale préprocessée
-        enhancer = ImageEnhance.Contrast(brightness_enhanced)
-        final_preprocessed = enhancer.enhance(1.1)
-        results['final'] = final_preprocessed
-        
-        return results
-    
-    def apply_conv_filters(self, image, block_number):
-        """Applique différents filtres selon le bloc convolutionnel"""
-        results = {}
-        
-        # Convertir en array numpy pour OpenCV
-        if isinstance(image, Image.Image):
-            img_array = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2GRAY)
-        else:
-            img_array = image
-        
-        if block_number == 1:
-            # Bloc 1: Détection de base (32 filtres)
-            # Filtre Sobel horizontal
-            sobel_h = cv2.Sobel(img_array, cv2.CV_64F, 0, 1, ksize=3)
-            results['Sobel Horizontal'] = Image.fromarray(np.uint8(np.absolute(sobel_h)))
-            
-            # Filtre Sobel vertical
-            sobel_v = cv2.Sobel(img_array, cv2.CV_64F, 1, 0, ksize=3)
-            results['Sobel Vertical'] = Image.fromarray(np.uint8(np.absolute(sobel_v)))
-            
-            # Filtre Laplacien
-            laplacian = cv2.Laplacian(img_array, cv2.CV_64F)
-            results['Laplacien'] = Image.fromarray(np.uint8(np.absolute(laplacian)))
-            
-            # Détection de coins
-            corners = cv2.cornerHarris(img_array.astype(np.float32), 2, 3, 0.04)
-            corners = cv2.dilate(corners, None)
-            corners_img = np.zeros_like(img_array)
-            corners_img[corners > 0.01 * corners.max()] = 255
-            results['Coins Harris'] = Image.fromarray(corners_img)
-            
-        elif block_number == 2:
-            # Bloc 2: Textures et motifs (64 filtres)
-            # Filtre Gabor horizontal
-            kernel_gabor = np.array([[-1, -1, -1], [0, 0, 0], [1, 1, 1]], dtype=np.float32)
-            gabor_h = cv2.filter2D(img_array, -1, kernel_gabor)
-            results['Gabor Horizontal'] = Image.fromarray(np.uint8(np.clip(gabor_h + 128, 0, 255)))
-            
-            # Filtre diagonal
-            kernel_diag = np.array([[1, 0, -1], [0, 0, 0], [-1, 0, 1]], dtype=np.float32)
-            diagonal = cv2.filter2D(img_array, -1, kernel_diag)
-            results['Diagonal'] = Image.fromarray(np.uint8(np.clip(diagonal + 128, 0, 255)))
-            
-            # Filtre circulaire
-            kernel_circle = np.array([[0, -1, 0], [-1, 4, -1], [0, -1, 0]], dtype=np.float32)
-            circle_detect = cv2.filter2D(img_array, -1, kernel_circle)
-            results['Circulaire'] = Image.fromarray(np.uint8(np.clip(circle_detect + 128, 0, 255)))
-            
-            # Lissage gaussien
-            gaussian = cv2.GaussianBlur(img_array, (5, 5), 1.0)
-            results['Gaussien'] = Image.fromarray(gaussian)
-            
-        elif block_number == 3:
-            # Bloc 3: Formes complexes (128 filtres)
-            # Détection Canny
-            edges = cv2.Canny(img_array, 50, 150)
-            results['Canny'] = Image.fromarray(edges)
-            
-            # Morphologie
-            kernel = np.ones((5,5), np.uint8)
-            opening = cv2.morphologyEx(img_array, cv2.MORPH_OPEN, kernel)
-            results['Morphologie'] = Image.fromarray(opening)
-            
-            # Détection de lignes Hough
-            edges_for_lines = cv2.Canny(img_array, 50, 150)
-            lines = cv2.HoughLines(edges_for_lines, 1, np.pi/180, threshold=60)
-            line_img = np.zeros_like(img_array)
-            if lines is not None:
-                for line in lines[:5]:
-                    rho, theta = line[0]
-                    a = np.cos(theta)
-                    b = np.sin(theta)
-                    x0 = a * rho
-                    y0 = b * rho
-                    x1 = int(x0 + 1000 * (-b))
-                    y1 = int(y0 + 1000 * (a))
-                    x2 = int(x0 - 1000 * (-b))
-                    y2 = int(y0 - 1000 * (a))
-                    cv2.line(line_img, (x1,y1), (x2,y2), 255, 2)
-            results['Hough Lines'] = Image.fromarray(line_img)
-            
-            # LBP simplifié
-            lbp_img = np.zeros_like(img_array)
-            rows, cols = img_array.shape
-            for i in range(1, rows-1):
-                for j in range(1, cols-1):
-                    center = img_array[i, j]
-                    code = 0
-                    code |= (img_array[i-1, j-1] > center) << 7
-                    code |= (img_array[i-1, j] > center) << 6
-                    code |= (img_array[i-1, j+1] > center) << 5
-                    code |= (img_array[i, j+1] > center) << 4
-                    lbp_img[i, j] = code
-            results['LBP Texture'] = Image.fromarray(lbp_img)
-            
-        elif block_number == 4:
-            # Bloc 4: Analyse couleur spécialisée (256 filtres)
-            img_color = cv2.cvtColor(np.array(image), cv2.COLOR_RGB2BGR)
-            hsv = cv2.cvtColor(img_color, cv2.COLOR_BGR2HSV)
-            
-            # Masque rouge (Pomme)
-            lower_red1 = np.array([0, 50, 50])
-            upper_red1 = np.array([10, 255, 255])
-            lower_red2 = np.array([170, 50, 50])
-            upper_red2 = np.array([180, 255, 255])
-            red_mask1 = cv2.inRange(hsv, lower_red1, upper_red1)
-            red_mask2 = cv2.inRange(hsv, lower_red2, upper_red2)
-            red_mask = red_mask1 + red_mask2
-            results['Masque Rouge'] = Image.fromarray(red_mask)
-            
-            # Masque vert (Concombre/Avocat)
-            lower_green = np.array([40, 50, 50])
-            upper_green = np.array([80, 255, 255])
-            green_mask = cv2.inRange(hsv, lower_green, upper_green)
-            results['Masque Vert'] = Image.fromarray(green_mask)
-            
-            # Masque jaune (Banane/Citron)
-            lower_yellow = np.array([20, 50, 50])
-            upper_yellow = np.array([40, 255, 255])
-            yellow_mask = cv2.inRange(hsv, lower_yellow, upper_yellow)
-            results['Masque Jaune'] = Image.fromarray(yellow_mask)
-            
-            # Analyse de forme
-            gray = cv2.cvtColor(img_color, cv2.COLOR_BGR2GRAY)
-            ret, thresh = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY)
-            contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            
-            shape_analysis = np.zeros_like(gray)
-            for contour in contours:
-                if cv2.contourArea(contour) > 50:
-                    epsilon = 0.02 * cv2.arcLength(contour, True)
-                    approx = cv2.approxPolyDP(contour, epsilon, True)
-                    
-                    if len(approx) > 8:
-                        cv2.drawContours(shape_analysis, [contour], -1, 255, -1)
-                    elif len(approx) > 4:
-                        cv2.drawContours(shape_analysis, [contour], -1, 128, -1)
-            
-            results['Analyse Forme'] = Image.fromarray(shape_analysis)
-        
-        return results
     
     def predict_with_model(self, image):
         """Faire une prédiction avec le modèle chargé"""
@@ -604,26 +426,184 @@ class EduFruitExplorer:
         
         return predictions
 
-def create_filter_grid(filter_results, title):
-    """Créer une grille de visualisation des filtres"""
-    st.markdown(f"**{title}**")
-    
-    if not filter_results:
-        st.warning("Aucun filtre à afficher - uploadez une image pour voir les transformations")
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Exemples cliquables : images fruits-360 (fond blanc, comme à l'entraînement) et vraies photos de téléphone
+EXAMPLES = [
+    ("🍎", "Pomme", "data/raw/fruits-360/Test/Apple Red 1/321_100.jpg", False),
+    ("🍌", "Banane", "data/raw/fruits-360/Test/Banana 1/100_100.jpg", False),
+    ("🥑", "Avocat", "data/raw/fruits-360/Test/Avocado ripe 1/100_100.jpg", False),
+    ("🥒", "Concombre", "data/raw/fruits-360/Test/Cucumber 3/r0_103_100.jpg", False),
+    ("🍋", "Citron", "data/raw/fruits-360/Test/Lemon 1/321_100.jpg", False),
+    ("🥑", "Avocat", "imagesexternes/IMG_0622.jpeg", True),
+    ("🍌", "Banane", "imagesexternes/IMG_0623.jpeg", True),
+    ("🍋", "Citron", "imagesexternes/IMG_0608.jpeg", True),
+]
+
+EXAMPLE_CSS = """
+<style>
+.st-key-exgrid [data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:10px!important}
+.st-key-exgrid [data-testid="stColumn"]{flex:1 1 calc(12.5% - 10px)!important;min-width:calc(12.5% - 10px)!important;width:auto!important}
+@media (max-width:760px){.st-key-exgrid [data-testid="stColumn"]{flex:1 1 calc(25% - 10px)!important;min-width:calc(25% - 10px)!important}}
+[class*="st-key-extile_"]{position:relative;background:#fff;border:2px solid #dfe9d6;border-radius:14px;
+  padding:6px 6px 2px;gap:0!important;transition:transform .15s,border-color .15s,box-shadow .15s}
+[class*="st-key-extile_"] div{position:static!important}
+[class*="st-key-extile_"]:hover{border-color:#8fbf74;transform:translateY(-2px);box-shadow:0 6px 14px rgba(0,0,0,.08)}
+[class*="st-key-extile_"]:has(.ex-on){border-color:#a16207;box-shadow:0 0 0 2px #a16207}
+[class*="st-key-extile_"] .ex-wrap{display:block;line-height:0;margin:0 0 1rem}
+[class*="st-key-extile_"] .ex-img{position:relative!important;display:block;width:100%;aspect-ratio:1;object-fit:cover;
+  border-radius:9px;background:#f3f4f6}
+[class*="st-key-extile_"] .ex-tag{position:absolute;right:10px;top:10px;font-size:13px;line-height:1;
+  background:rgba(255,255,255,.9);border-radius:6px;padding:2px 3px}
+[class*="st-key-extile_"] .ex-on{position:absolute;left:10px;top:10px;font:700 11px/1 sans-serif;color:#fff!important;
+  background:#a16207;border-radius:6px;padding:3px 5px}
+[class*="st-key-extile_"] button{background:transparent!important;border:none!important;box-shadow:none!important;
+  min-height:0!important;padding:4px 0 2px!important;color:#284718!important;width:100%;min-width:0;overflow:hidden}
+[class*="st-key-extile_"] button div{min-width:0;max-width:100%}
+[class*="st-key-extile_"] button p{font-size:13px!important;font-weight:600;color:#284718!important;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%}
+[class*="st-key-extile_"] button::after{content:"";position:absolute;inset:0;border-radius:12px}
+[class*="st-key-extile_"] button:focus-visible::after{box-shadow:0 0 0 3px #8fbf74}
+@media (max-width:420px){[class*="st-key-extile_"] button p{font-size:11.5px!important;white-space:normal;
+  line-height:1.15;text-align:center;word-break:normal!important;overflow-wrap:normal!important}}
+@media (max-width:360px){[class*="st-key-extile_"] button p{font-size:10.5px!important}
+  [class*="st-key-extile_"]{padding:4px 4px 1px}}
+</style>
+"""
+
+
+@st.cache_data(show_spinner=False)
+def example_thumbnail(path, size=160):
+    """Vignette carrée légère d'un exemple (data URL)."""
+    img = ImageOps.exif_transpose(Image.open(REPO_ROOT / path)).convert("RGB")
+    return cnn_viz.image_to_data_url(ImageOps.fit(img, (size, size), Image.Resampling.LANCZOS))
+
+
+def _pick_example(i):
+    st.session_state.example_idx = i
+    st.session_state.image_source = "example"
+    st.session_state.upload_key = st.session_state.get("upload_key", 0) + 1   # vide le champ d'envoi
+
+
+def _uploaded():
+    key = f"upload_{st.session_state.get('upload_key', 0)}"
+    st.session_state.image_source = "upload" if st.session_state.get(key) is not None else "example"
+
+
+def choose_image():
+    """Étape 1 : galerie d'exemples cliquables + envoi de sa propre photo. Retourne (image, libellé)."""
+    st.session_state.setdefault("example_idx", 0)
+    st.session_state.setdefault("image_source", "example")
+    st.session_state.setdefault("upload_key", 0)
+    from_upload = st.session_state.image_source == "upload"
+
+    st.markdown("Toutes les étapes de la page se recalculent avec **l'image que vous choisissez ici**.")
+    st.markdown("**① Cliquez sur un exemple**")
+    st.markdown(EXAMPLE_CSS, unsafe_allow_html=True)
+    with st.container(key="exgrid"):
+        for i, (col, (emoji, name, path, phone)) in enumerate(zip(st.columns(len(EXAMPLES)), EXAMPLES)):
+            on = not from_upload and st.session_state.example_idx == i
+            with col, st.container(key=f"extile_{i}"):
+                st.markdown(f'<div class="ex-wrap"><img class="ex-img" src="{example_thumbnail(path)}" alt="{name}">'
+                            + ('<span class="ex-tag" title="Photo de téléphone">📱</span>' if phone else "")
+                            + ('<span class="ex-on">✓</span>' if on else "") + "</div>", unsafe_allow_html=True)
+                st.button(f"{emoji} {name}".replace("Concombre", "Concom\u00adbre"), key=f"expick_{i}", on_click=_pick_example, args=(i,),
+                          use_container_width=True)
+    st.caption("Les 5 premiers viennent du jeu d'entraînement (fond blanc). Les 📱 sont de vraies photos de "
+               "téléphone : plus difficiles, le réseau peut s'y tromper. Essayez le citron 📱 !")
+
+    st.markdown("**② … ou utilisez votre propre photo**")
+    uploaded = st.file_uploader(
+        "📷 Sur téléphone, appuyez sur « Browse files » pour prendre une photo ; sur ordinateur, "
+        "glissez une image ici. Formats : JPG, PNG, WEBP.",
+        type=["jpg", "jpeg", "png", "webp"], key=f"upload_{st.session_state.upload_key}",
+        on_change=_uploaded)
+    st.caption("Conseil : un seul fruit, bien centré, sur un fond uni. Le réseau ne connaît que 5 fruits : "
+               "🍎 pomme, 🍌 banane, 🥑 avocat, 🥒 concombre et 🍋 citron.")
+
+    if from_upload and uploaded is not None:
+        try:
+            return ImageOps.exif_transpose(Image.open(uploaded)), "Votre image"
+        except Exception:
+            st.error("Impossible de lire cette image. Essayez un fichier JPG ou PNG.")
+    emoji, name, path, phone = EXAMPLES[st.session_state.example_idx]
+    return (ImageOps.exif_transpose(Image.open(REPO_ROOT / path)),
+            f"Exemple : {emoji} {name}" + (" (photo 📱)" if phone else ""))
+
+
+PREVIEW_WIDTH = 260
+
+
+def show_input_preview(explorer, image, label):
+    """Image d'origine + l'image 100×100 réellement donnée au modèle, à taille raisonnable."""
+    model_view = Image.fromarray((explorer.preprocess_image(image)[0] * 255).astype(np.uint8))
+    model_view = model_view.resize((PREVIEW_WIDTH, PREVIEW_WIDTH), Image.Resampling.NEAREST)
+    col1, col2, col3 = st.columns([1, 1, 1.3])
+    with col1:
+        st.markdown(f"**{label}**")
+        st.image(image, width=PREVIEW_WIDTH)
+    with col2:
+        st.markdown("**Ce que voit le modèle**")
+        st.image(model_view, width=PREVIEW_WIDTH)
+    with col3:
+        st.markdown("**Pourquoi 100×100 ?**")
+        st.write("Le modèle a été entraîné sur des images de **100×100 pixels**. Votre photo est donc "
+                 "réduite à cette taille : les petits détails disparaissent, mais la forme et les couleurs "
+                 "du fruit restent bien visibles. Chaque pixel devient 3 nombres (rouge, vert, bleu) entre 0 et 1.")
+
+
+@st.fragment
+def show_filter_zoom(explorer, current_image):
+    """Section « Zoom sur un filtre » : seul ce fragment se relance quand on change de filtre."""
+    if explorer.model is None or current_image is None:
+        st.info("Le modèle n'est pas chargé : les filtres ne peuvent pas être affichés.")
         return
-    
-    # Créer une grille 2x2 ou 2x3 selon le nombre de filtres
-    num_filters = len(filter_results)
-    if num_filters <= 4:
-        cols = st.columns(2)
-        for i, (name, img) in enumerate(filter_results.items()):
-            with cols[i % 2]:
-                st.image(img, caption=name, use_container_width=True)
-    else:
-        cols = st.columns(3)
-        for i, (name, img) in enumerate(filter_results.items()):
-            with cols[i % 3]:
-                st.image(img, caption=name, use_container_width=True)
+    model_input = explorer.preprocess_image(current_image)
+    kernel, bias = explorer.model.get_layer("conv2d").get_weights()
+    fmaps = cnn_viz.get_activations(explorer.model, model_input, ["conv2d"])["conv2d"]
+    default = cnn_viz.pick_teaching_filter(model_input, fmaps) + 1
+
+    st.markdown("**Les 32 filtres appris par le premier Conv2D**")
+    st.caption("Chaque carré est un filtre 3×3 vu en couleur : clair = poids positifs, sombre = poids négatifs.")
+    f = st.select_slider("Choisissez un filtre", options=list(range(1, 33)), value=default,
+                         format_func=lambda n: f"n°{n}", key="filter_zoom_choice")
+    st.html(cnn_viz.render_filter_gallery(kernel, f - 1))
+    html, _ = cnn_viz.render_filter_zoom(model_input, kernel, bias, f - 1, fmaps[..., f - 1])
+    st.html(html)
+    st.caption("Les filtres des blocs suivants ont 32 à 256 canaux d'entrée au lieu de 3 couleurs : "
+               "on ne peut plus les dessiner comme de petites images, mais ils fonctionnent exactement de la même façon.")
+
+
+@st.fragment
+def show_all_maps(explorer, model_input, layers, tab_labels):
+    """Toutes les cartes réelles d'un bloc, repliées par défaut.
+
+    Les cartes ne sont calculées et envoyées au navigateur qu'une fois l'interrupteur activé ;
+    seul ce fragment se relance quand on l'actionne.
+    """
+    n = explorer.model.get_layer(layers[0]).output.shape[-1]
+    if not st.toggle(f"🔎 Voir toutes les cartes de ce bloc ({n} par couche)", key=f"maps_{layers[0]}"):
+        return
+    st.caption("Chaque vignette montre ce qu'un filtre « voit » : jaune = forte réponse, violet = aucune. "
+               "Certains filtres restent sombres : ils cherchent un motif absent de cette image.")
+    acts = cnn_viz.get_activations(explorer.model, model_input, layers)
+    for tab, layer in zip(st.tabs([tab_labels[l] for l in layers]), layers):
+        with tab:
+            st.html(cnn_viz.render_feature_grid(acts[layer]))
+
+
+def show_block_visualisation(explorer, current_image, layers, render_fn, tab_labels):
+    """Animation d'un bloc + onglets avec toutes les vraies cartes de chaque couche."""
+    st.markdown("####  Visualisation du processus")
+    if explorer.model is None or current_image is None:
+        st.info("Le modèle n'est pas chargé : les cartes réelles ne peuvent pas être calculées.")
+        return
+    model_input = explorer.preprocess_image(current_image)
+    acts = cnn_viz.get_activations(explorer.model, model_input, layers)
+    st.html(render_fn(model_input, acts))
+
+    show_all_maps(explorer, model_input, [l for l in layers if l in tab_labels], tab_labels)
+
 
 def main():
     # Titre principal
@@ -641,202 +621,70 @@ def main():
     
     explorer = st.session_state.explorer
     
-    # Sidebar enrichie
+    # Barre latérale : options d'affichage, modèle utilisé, rappel de l'architecture
     with st.sidebar:
-        st.markdown("###  Paramètres & Informations")
-        
-        # Chargement du modèle
-        st.markdown("####  Modèle")
-        
-        # Auto-chargement au premier démarrage - MODIFIÉ pour charger seulement les modèles "best"
+        # Auto-chargement du dernier modèle « best » au premier démarrage
         if 'model_auto_loaded' not in st.session_state:
             st.session_state.model_auto_loaded = True
-            with st.spinner(" Recherche et chargement du dernier modèle 'best'..."):
+            with st.spinner("Chargement du modèle..."):
                 if explorer.auto_load_latest_best_model():
                     st.session_state.model_loaded = True
                     st.rerun()
-        
-        available_models = explorer.list_available_models()
-        
-        if available_models:
-            # Compter les modèles "best"
-            best_models_count = len([m for m in available_models if "best" in m.lower()])
-            total_models_count = len(available_models)
-            
-            if best_models_count > 0:
-                st.success(f" {best_models_count} modèle(s) 'best' trouvé(s) ({total_models_count} total)")
-            else:
-                st.info(f"📁 {total_models_count} modèle(s) trouvé(s) (aucun 'best')")
-            
-            selected_model = st.selectbox(
-                "Choisir un modèle différent:",
-                available_models,
-                help="Les modèles 'best' sont affichés en premier, puis les autres par date"
-            )
-            
-            model_path = str(explorer.models_dir / selected_model)
-            
-            if st.button(" Charger ce modèle"):
-                with st.spinner("Chargement..."):
-                    explorer.model = explorer.load_model(model_path)
-                    if explorer.model:
-                        st.session_state.model_loaded = True
-                        st.rerun()
-                        
-        else:
-            st.error("❌ Aucun modèle (.h5) trouvé dans le dossier models/")
-            st.info(f"📁 Dossier recherché: {explorer.models_dir}")
-        
-        # Informations sur le modèle
-        if explorer.model:
-            total_params = explorer.model.count_params()
-            st.info(f"**Paramètres:** {total_params:,}")
-            st.info(f"**Classes:** {len(explorer.classes)}")
-        else:
-            st.markdown("#### En attente")
-            st.info("Prédictions simulées activées")
-        
-        # Options d'affichage
-        show_formulas = st.checkbox("Afficher les formules mathématiques", value=False)
-        show_detailed_process = st.checkbox("Afficher le processus détaillé", value=False)
-        
-        st.markdown("---")
 
-        st.markdown("""
-              <div class="info-box">
-                    <h4> Types de modèles</h4>
-                       <ul>
-                           <li><strong> "best"</strong> - Meilleure performance sur validation</li>
-                           <li><strong> "final"</strong> - État final de l'entraînement</li>
-                        </ul>
-                 </div>
-            """, unsafe_allow_html=True)
-        with st.expander("ℹ️ Pourquoi deux modèles différents ?"):
-             st.markdown("""
-        **Modèle "best" (recommandé) :**
-        - Sauvegardé automatiquement quand la performance est maximale
-        - Peut provenir de l'époque 25, 30, ou n'importe quand durant l'entraînement
-        - **Meilleure généralisation** sur de nouvelles images
-        - Évite le surapprentissage tardif
-        
-        **Modèle "final" :**
-        - Sauvegardé à la toute fin de l'entraînement (époque finale)
-        - Peut avoir des performances légèrement inférieures
-        - Utile pour l'analyse et la recherche
-        - Archive complète du processus d'entraînement
-        
-        **💡 Conseil :** Utilisez toujours le modèle "best" pour les prédictions réelles !
-        """)
-             
-        st.markdown("""
-        <div class="warning-box">
-            <h4> Détails Techniques</h4>
-            <ul>
-                <li><strong>Taille d'entrée:</strong> 100×100 pixels</li>
-                <li><strong>4 blocs convolutionnels</strong></li>
-                <li><strong>Filtres:</strong> 32→64→128→256</li>
-                <li><strong>Régularisation:</strong> Dropout, BatchNorm</li>
-                <li><strong>Classification:</strong> 5 classes de fruits</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)     
-        # Informations éducatives (déplacées de la colonne droite)
-        st.markdown("""
-        <div class="info-box">
-            <h4> Comment ça marche?</h4>
-            <p>Un réseau de neurones convolutionnel (CNN) analyse l'image étape par étape:</p>
-            <ol>
-                <li><strong>Détection des bords</strong> - Contours du fruit</li>
-                <li><strong>Textures</strong> - Peau lisse/rugueuse</li>
-                <li><strong>Formes</strong> - Rond, allongé, etc.</li>
-                <li><strong>Couleurs</strong> - Rouge, jaune, vert</li>
-                <li><strong>Classification</strong> - Décision finale</li>
-            </ol>
-        </div>
-        """, unsafe_allow_html=True)
-        
-        # Conseils d'utilisation
-        st.markdown("""
-        <div class="success-box">
-            <h4> Conseils pour de meilleurs résultats</h4>
-            <ul>
-                <li><strong>Image claire</strong> - Bonne résolution</li>
-                <li><strong>Fruit centré</strong> - Bien visible</li>
-                <li><strong>Fond neutre</strong> - Pas de distractions</li>
-                <li><strong>Éclairage uniforme</strong> - Éviter les ombres</li>
-                <li><strong>Un seul fruit</strong> - Pas de mélanges</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
-        
-        # Fruits supportés
-        st.markdown("""
-        <div class="info-box">
-            <h4> Fruits supportés par EduFruit V3</h4>
-            <ul>
-                <li>🍎 <strong>Pommes</strong> - Toutes variétés</li>
-                <li>🍌 <strong>Bananes</strong> - Mûres ou vertes</li>
-                <li>🥑 <strong>Avocats</strong> - Différents stades</li>
-                <li>🥒 <strong>Concombres</strong> - Formes diverses</li>
-                <li>🍋 <strong>Citrons</strong> - Meyer et classiques</li>
-            </ul>
-        </div>
-        """, unsafe_allow_html=True)
-    
+        st.markdown("### Affichage")
+        show_formulas = st.toggle("Formules mathématiques", value=False,
+                                  help="Ajoute les formules exactes de chaque étape.")
+        show_detailed_process = st.toggle("Explications détaillées", value=False,
+                                          help="Ajoute le détail des calculs sous chaque bloc.")
+
+        st.markdown("### Modèle")
+        if explorer.model:
+            name = getattr(explorer, "model_name", None) or ""
+            m = re.match(r"edufruit_(best|final)_(\d{4})(\d{2})(\d{2})", name)
+            if m:
+                name = f"Modèle « {m[1]} » du {m[4]}/{m[3]}/{m[2]}"
+            st.markdown(f"✅ **{name or 'Modèle chargé'}**  \n"
+                        f"{explorer.model.count_params():,} paramètres · {len(explorer.classes)} fruits"
+                        .replace(",", "\u202f"))
+        else:
+            st.warning("Aucun modèle chargé : prédictions simulées.")
+
+        with st.expander("Options avancées"):
+            available_models = explorer.list_available_models()
+            if available_models:
+                selected_model = st.selectbox(
+                    "Changer de modèle", available_models,
+                    help="Les modèles « best » sont listés en premier, puis les autres par date.")
+                if st.button("Charger ce modèle", use_container_width=True):
+                    with st.spinner("Chargement..."):
+                        explorer.model = explorer.load_model(str(explorer.models_dir / selected_model))
+                        explorer.model_name = selected_model
+                        if explorer.model:
+                            st.session_state.model_loaded = True
+                            st.rerun()
+            else:
+                st.error(f"Aucun modèle (.h5) trouvé dans {explorer.models_dir}")
+            st.markdown(
+                "**« best » ou « final » ?**  \n"
+                "« best » est sauvegardé quand le score de validation est le meilleur : il reconnaît mieux "
+                "les nouvelles images. « final » est l'état à la toute fin de l'entraînement, gardé pour "
+                "l'analyse. Utilisez « best » pour les prédictions.")
+
+        st.markdown("### Le réseau en bref")
+        st.markdown(
+            "- **Entrée** : image 100×100, 3 couleurs\n"
+            "- **4 blocs** de convolution : 32 → 64 → 128 → 256 filtres\n"
+            "- **Moyenne globale** : 256 nombres\n"
+            "- **Couches denses** : 512 → 256 → 5\n"
+            "- **Sortie** : 🍎 🍌 🥑 🥒 🍋\n"
+            "- **Régularisation** : BatchNorm et Dropout")
+
     # Contenu principal - Une seule colonne
     # Étape 1: Upload d'image
     with st.expander("**Étape 1 - Choisir une image de fruit**", expanded=True):
-        st.write("Sélectionnez une image claire d'un fruit pour commencer l'analyse du réseau de neurones.")
-        
-        uploaded_file = st.file_uploader(
-            "",
-            type=['jpg', 'jpeg', 'png'],
-            help="Choisissez une image claire d'un fruit sur fond neutre"
-        )
-        
-        # Variables pour l'image
-        current_image = None
-        preprocessed_image = None
-        
-        if uploaded_file is not None:
-            # Image uploadée
-            current_image = Image.open(uploaded_file)
-            col_img1, col_img2 = st.columns(2)
-            
-            with col_img1:
-                st.markdown("**Image originale**")
-                st.image(current_image, caption="Votre image", use_container_width=True)
-            
-            # Prétraitement
-            preprocessing_results = explorer.apply_preprocessing_filters(current_image)
-            preprocessed_image = preprocessing_results['final']
-            
-            with col_img2:
-                st.markdown("**Image prétraitée (100×100)**")
-                st.image(preprocessed_image, caption="Prête pour l'IA", use_container_width=True)
-        
-        else:
-            # Image par défaut pour démonstration
-            st.info("📸 Uploadez une image ou explorez avec l'exemple ci-dessous")
-            
-            try:
-                demo_img = Image.open(f"{image_path}pomme1.png")  # Votre image
-                current_image = demo_img
-                preprocessed_image = demo_img
-            except:
-                # Fallback si l'image n'est pas trouvée
-                demo_img = Image.new('RGB', (100, 100), color=(255, 200, 50))
-                current_image = demo_img
-                preprocessed_image = demo_img
-            
-            col_demo1, col_demo2 = st.columns(2)
-            with col_demo1:
-                st.markdown("**Image de démonstration**")
-                st.image(demo_img, caption="Exemple (couleur banane)", use_container_width=True)
-            with col_demo2:
-                st.markdown("**Prêt pour analyse**")
-                st.image(demo_img, caption="Format 100×100", use_container_width=True)
-        
+        current_image, label = choose_image()
+        show_input_preview(explorer, current_image, label)
+
         if show_formulas:
             st.markdown("""
             <div class="formula-box">
@@ -847,6 +695,12 @@ def main():
             </div>
             """, unsafe_allow_html=True)
     
+    # Zoom : un filtre et ce qu'il fait à l'image
+    with st.expander("**Zoom sur un filtre - que fait-il à votre image ?**", expanded=True):
+        st.write("Avant d'entrer dans les blocs, regardons de près **un seul filtre** : ce qu'il contient, "
+                 "comment il parcourt l'image, et le calcul exact qu'il fait à chaque position.")
+        show_filter_zoom(explorer, current_image)
+
     # Étape 2: Bloc Convolutionnel 1
     with st.expander("**Bloc 1 - Détection des contours de base (32 filtres)**", expanded=True):
         st.write("Le réseau commence par détecter les formes de base comme les bords et les contours du fruit. Cette première couche convolutionnelle détecte les caractéristiques simples : bords, lignes, contours. C'est comme si le réseau apprenait à \"voir\" les formes basiques de votre fruit.")
@@ -870,28 +724,19 @@ def main():
         
         st.write("**Résultat :** Le bloc transforme l'image RGB en 32 cartes de caractéristiques qui \"voient\" les contours du fruit.")
         
-        # === AJOUT DE L'ILLUSTRATION ===
-        st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc1.png", caption="Description de votre image", width=900) 
-        
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK1_LAYERS, cnn_viz.render_block1, {
+            "conv2d": "Conv2D n°1 · 98×98", "batch_normalization": "Après BatchNorm",
+            "conv2d_1": "Conv2D n°2 · 96×96", "max_pooling2d": "MaxPooling · 48×48"})
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block1_results = explorer.apply_conv_filters(preprocessed_image, 1)
-            create_filter_grid(block1_results, "Exemples de filtres du Bloc 1")
-        else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-      
-    if show_formulas:
-        st.markdown("""
-        <div class="formula-box">
-        <strong>Convolution 2D:</strong><br>
-        S(i,j) = ΣΣ I(i+m,j+n) × K(m,n)<br>
-        <strong>Dimension:</strong> 100×100×3 → 50×50×32
-        </div>
-        """, unsafe_allow_html=True)
-    
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution 2D:</strong><br>
+            S(i,j) = ΣΣ I(i+m,j+n) × K(m,n)<br>
+            <strong>Dimensions:</strong> 100×100×3 → Conv 98×98×32 → Conv 96×96×32 → MaxPool 48×48×32
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 3: Bloc Convolutionnel 2
     with st.expander("**Bloc 2 - Textures et Motifs (64 filtres)**", expanded=True):
         st.write("Le réseau détecte maintenant les textures de la peau du fruit et les motifs répétitifs.")
@@ -918,19 +763,20 @@ def main():
 **Transformation :** L'image passe de 32 → 64 cartes de caractéristiques, doublant la capacité d'analyse des textures tout en réduisant la taille spatiale pour se concentrer sur l'essentiel.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
-        st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc2.png", caption="Description de votre image", width=900) 
-        
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK2_LAYERS, cnn_viz.render_block2, {
+            "conv2d_2": "Conv2D n°1 · 46×46", "batch_normalization_1": "Après BatchNorm",
+            "conv2d_3": "Conv2D n°2 · 44×44", "max_pooling2d_1": "MaxPooling · 22×22"})
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block2_results = explorer.apply_conv_filters(preprocessed_image, 2)
-            create_filter_grid(block2_results, "Exemples de filtres du Bloc 2")
-        else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-    
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution sur 32 cartes:</strong><br>
+            S(i,j,f) = ReLU( Σ<sub>c=1..32</sub> ΣΣ I(i+m,j+n,c) × K<sub>f</sub>(m,n,c) + b<sub>f</sub> )<br>
+            <strong>Dimensions:</strong> 48×48×32 → Conv 46×46×64 → Conv 44×44×64 → MaxPool 22×22×64<br>
+            <strong>Champ récepteur:</strong> 6×6 → 16×16 pixels de l'image d'origine
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 4: Bloc Convolutionnel 3
     with st.expander("**Bloc 3 - Formes Complexes (128 filtres)**", expanded=True):
         st.write("Reconnaissance de formes plus complexes et spécifiques à chaque type de fruit.")
@@ -959,24 +805,25 @@ def main():
 **Transformation :** L'image évolue de 64 → 128 cartes de caractéristiques, doublant la capacité d'analyse des formes tout en se concentrant sur les aspects géométriques essentiels.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
-        st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc3.png", caption="Description de votre image", width=900) 
-        
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK3_LAYERS, cnn_viz.render_block3, {
+            "conv2d_4": "Conv2D n°1 · 20×20", "batch_normalization_2": "Après BatchNorm",
+            "conv2d_5": "Conv2D n°2 · 18×18", "max_pooling2d_2": "MaxPooling · 9×9"})
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block3_results = explorer.apply_conv_filters(preprocessed_image, 3)
-            create_filter_grid(block3_results, "Exemples de filtres du Bloc 3")
-        else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-    
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution sur 64 cartes:</strong><br>
+            S(i,j,f) = ReLU( Σ<sub>c=1..64</sub> ΣΣ I(i+m,j+n,c) × K<sub>f</sub>(m,n,c) + b<sub>f</sub> )<br>
+            <strong>Dimensions:</strong> 22×22×64 → Conv 20×20×128 → Conv 18×18×128 → MaxPool 9×9×128<br>
+            <strong>Champ récepteur:</strong> 16×16 → 36×36 pixels de l'image d'origine
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 5: Bloc Convolutionnel 4
     with st.expander("**Bloc 4 - Caractéristiques Spécialisées (256 filtres)**", expanded=True):
         st.write("Détection des caractéristiques très spécifiques qui permettent de distinguer chaque fruit.")
         
-        st.write("Le bloc final est **hautement spécialisé** avec 256 filtres et une architecture unique sans pooling pour préserver les détails les plus fins.")
+        st.write("Le dernier bloc est le plus **spécialisé** : 256 filtres, une seule convolution et **pas de MaxPooling**. Ses cartes, déjà très petites, sont envoyées telles quelles à la Moyenne Globale.")
         
         if show_detailed_process:
             st.write("""
@@ -984,39 +831,40 @@ def main():
 - **Conv2D(256, 3×3)** : UNE SEULE convolution avec 256 filtres ultra-spécialisés
 - **BatchNormalization** : Stabilise les 256 activations simultanées
 - **Dropout(25%)** : Régularisation finale avant la classification
-- **AUCUN MaxPooling** : Préserve la résolution spatiale (~9×9 → ~7×7) pour les détails critiques
+- **AUCUN MaxPooling** : les cartes ne font déjà plus que 7×7 (9×9 → 7×7 à cause de la convolution) ; un pooling de plus les réduirait à 3×3 et effacerait l'emplacement des parties du fruit
 """)
         
         st.write("""
-**Ce que détecte ce bloc :**
-- **Rouge intense** d'une pomme vs **rouge-orangé** d'une pêche
-- **Vert foncé** d'un avocat mûr vs **vert clair** d'un avocat jeune
-- **Jaune uniforme** d'une banane vs **jaune tacheté** d'une banane mûre
-- **Orange vif** d'une orange vs **orange pâle** d'un citron Meyer
-- **Nuances de brillance** : peau mate vs peau luisante
-- **Dégradés de couleurs** spécifiques à chaque variété de fruit
-- **Zones de transition** entre différentes teintes sur un même fruit
-- **Micro-détails colorimétriques** invisibles à l'œil nu mais cruciaux pour l'IA
+**Ce que détecte ce bloc :** chaque case voit maintenant la moitié de la photo, donc les filtres combinent **forme, couleur et texture** à la fois. Par exemple :
+- **Banane** : une forme allongée et courbée, jaune (ou verte si elle n'est pas mûre)
+- **Pomme** : une forme ronde à la couleur unie, rouge, verte ou jaune, souvent avec une queue
+- **Avocat** : une forme de poire et une peau sombre et granuleuse
+- **Concombre** : un long cylindre vert foncé
+- **Citron** : un ovale jaune aux extrémités pointues
 
-**Transformation :** Passage de 128 → 256 cartes ultra-spécialisées qui capturent les signatures colorimétriques uniques, permettant une discrimination fine entre fruits similaires.
+Ces combinaisons servent à séparer les fruits qui se ressemblent : la **banane et le citron** sont tous deux jaunes mais n'ont pas la même forme ; la **pomme verte et l'avocat** ont des couleurs proches mais pas la même texture.
+
+*Personne n'a programmé ces détecteurs : le réseau les a appris seul pendant l'entraînement. Les exemples ci-dessus sont des interprétations de ce qu'ils captent.*
+
+**Transformation :** 128 → 256 cartes de 7×7, les plus spécialisées du réseau.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
-        st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}bloc4.png", caption="Description de votre image", width=900) 
-        
+        show_block_visualisation(explorer, current_image, cnn_viz.BLOCK4_LAYERS, cnn_viz.render_block4, {
+            "conv2d_6": "Conv2D · 7×7", "batch_normalization_3": "Après BatchNorm"})
 
-        
-        # Visualisations des filtres
-        if current_image:
-            block4_results = explorer.apply_conv_filters(preprocessed_image, 4)
-            create_filter_grid(block4_results, "Exemples de filtres du Bloc 4")
-        else:
-            st.info("Uploadez une image pour voir les transformations réelles")
-    
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Convolution sur 128 cartes:</strong><br>
+            S(i,j,f) = ReLU( Σ<sub>c=1..128</sub> ΣΣ I(i+m,j+n,c) × K<sub>f</sub>(m,n,c) + b<sub>f</sub> )<br>
+            <strong>Dimensions:</strong> 9×9×128 → Conv 7×7×256 (pas de MaxPooling)<br>
+            <strong>Champ récepteur:</strong> 36×36 → 52×52 pixels de l'image d'origine
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 6: Global Average Pooling
     with st.expander("**Étape 6 - Moyenne Globale**", expanded=True):
-        st.write(" À cette étape, nous avons 256 cartes de caractéristiques de 12×12 pixels chacune.\n\n Le Global Average Pooling calcule la **valeur moyenne** de chaque carte : il additionne tous les pixels d'une carte (144 valeurs) puis divise par 144. Cette opération transforme nos 256 cartes en exactement **256 valeurs numériques** - une par caractéristique détectée.\n\n  Peu importe où se trouve une caractéristique dans l'image, sa 'force moyenne' sera capturée de la même façon. Ces 256 nombres résument parfaitement toute l'information nécessaire pour identifier le fruit !")
+        st.write(" À cette étape, nous avons 256 cartes de caractéristiques de 7×7 pixels chacune.\n\n Le Global Average Pooling calcule la **valeur moyenne** de chaque carte : il additionne tous les pixels d'une carte (49 valeurs) puis divise par 49. Cette opération transforme nos 256 cartes en exactement **256 valeurs numériques** - une par caractéristique détectée.\n\n  Peu importe où se trouve une caractéristique dans l'image, sa 'force moyenne' sera capturée de la même façon. Ces 256 nombres résument parfaitement toute l'information nécessaire pour identifier le fruit !")
         
         st.write("""
 **Transformation cruciale :** Les 256 cartes de caractéristiques de 7×7 pixels (soit 12,544 valeurs) sont compressées en exactement **256 valeurs numériques**.
@@ -1030,37 +878,40 @@ def main():
 **Résultat :** 256 nombres qui résument TOUTE l'information visuelle nécessaire pour identifier le fruit.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}moyenne.png", caption="Description de votre image", width=900) 
-        
+        if explorer.model is not None and current_image is not None:
+            model_input = explorer.preprocess_image(current_image)
+            gap_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.GAP_LAYERS)
+            st.html(cnn_viz.render_gap(gap_acts))
 
-        
-        # Simulation des valeurs GAP
-        if current_image:
-            # Simuler 256 valeurs pour Global Average Pooling
-            gap_values = np.random.random(256) * 2 - 1  # Valeurs entre -1 et 1
-            
-            fig_gap = px.bar(
-                x=list(range(len(gap_values))),
-                y=gap_values,
-                title="256 Valeurs de la Moyenne Globale",
-                labels={'x': 'Caractéristique', 'y': 'Valeur'}
-            )
-            fig_gap.update_layout(height=400)
+            gap_values = gap_acts["global_average_pooling2d"]
+            top5 = set(np.argsort(gap_values)[::-1][:5])
+            colors = ["#a16207" if i in top5 else ("#8fbf74" if v >= 0 else "#c4b5fd")
+                      for i, v in enumerate(gap_values)]
+            fig_gap = go.Figure(go.Bar(
+                x=list(range(1, len(gap_values) + 1)), y=gap_values, marker_color=colors,
+                hovertemplate="Carte n°%{x}<br>Moyenne : %{y:.3f}<extra></extra>"))
+            fig_gap.update_layout(
+                title="Les 256 vraies valeurs de la Moyenne Globale pour votre image",
+                xaxis_title="Carte (caractéristique)", yaxis_title="Moyenne",
+                height=360, margin=dict(l=10, r=10, t=50, b=10), bargap=0.1,
+                plot_bgcolor="white", paper_bgcolor="white")
+            fig_gap.add_hline(y=0, line_color="#6b7280", line_width=1)
             st.plotly_chart(fig_gap, use_container_width=True)
+            st.caption("Survolez une barre pour voir le numéro de la carte et sa moyenne. "
+                       "En doré : les 5 caractéristiques les plus présentes dans votre image.")
         else:
-            st.info("Uploadez une image pour voir les valeurs numériques")
-    
-    if show_formulas:
-        st.markdown("""
-        <div class="formula-box">
-        <strong>Global Average Pooling :</strong><br>
-        GAP = (1/HW) × ΣᵢΣⱼ feature_map[i,j]<br>
-        <strong>Résultat:</strong> 12×12×256 → 256 valeurs
-        </div>
-        """, unsafe_allow_html=True)
-    
+            st.info("Le modèle n'est pas chargé : les valeurs réelles ne peuvent pas être calculées.")
+
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Global Average Pooling :</strong><br>
+            GAP<sub>f</sub> = (1/49) × Σ<sub>i=1..7</sub> Σ<sub>j=1..7</sub> carte<sub>f</sub>[i,j]<br>
+            <strong>Résultat:</strong> 7×7×256 → 256 valeurs (aucun poids à apprendre)
+            </div>
+            """, unsafe_allow_html=True)
+
     # Étape 7: Classification finale
     with st.expander("**Étape 7 - Classification Finale**", expanded=True):
         st.write("Le réseau transforme les 256 valeurs en probabilités pour chaque type de fruit.")
@@ -1088,9 +939,9 @@ def main():
 **Ce que traite cette étape :**
 - **Combinaisons complexes** : "Rouge + rond + lisse" = forte probabilité de pomme
 - **Associations multi-caractéristiques** : "Jaune + allongé + strié" = signature banane
-- **Exclusions logiques** : Si "vert dominant" alors probabilité faible pour orange
+- **Exclusions logiques** : Si "long et vert foncé" alors probabilité faible pour citron
 - **Pondérations intelligentes** : Importance relative des couleurs vs formes selon le contexte
-- **Résolution d'ambiguïtés** : Distinguer citron vert d'avocat vert par la forme
+- **Résolution d'ambiguïtés** : Distinguer une pomme verte d'un avocat par la texture, une banane d'un citron par la forme
 - **Calibrage des certitudes** : Ajuster les probabilités selon la clarté des signaux
 - **Décision multicritères** : Synthèse finale de tous les indices visuels collectés
 - **Gestion des cas limites** : Fruits partiellement visibles ou en transition de maturité
@@ -1098,12 +949,13 @@ def main():
 **Transformation :** Les 256 caractéristiques abstraites deviennent 5 probabilités concrètes permettant l'identification précise du fruit.
 """)
         
-        # === AJOUT DE L'ILLUSTRATION ===
         st.markdown("####  Visualisation du processus")
-        st.image(f"{image_path}finale.png", caption="Description de votre image", width=900) 
-        
+        if explorer.model is not None and current_image is not None:
+            model_input = explorer.preprocess_image(current_image)
+            cls_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.CLASSIFIER_LAYERS)
+            cls_weights = {n: explorer.model.get_layer(n).get_weights() for n in ("dense", "dense_1", "dense_2")}
+            st.html(cnn_viz.render_classifier(cls_acts, cls_weights, explorer.classes, explorer.class_emojis))
 
-        
         # Prédictions avec nouveau layout
         if current_image:
             predictions = explorer.predict_with_model(current_image)
@@ -1149,18 +1001,27 @@ def main():
                 """, unsafe_allow_html=True)
         else:
             st.info("Uploadez une image pour voir la prédiction finale")
+
+        if show_formulas:
+            st.markdown("""
+            <div class="formula-box">
+            <strong>Couche dense:</strong> y = ReLU(W·x + b) &nbsp;(256 → 512 → 256)<br>
+            <strong>Fonction Softmax:</strong> P(fruit<sub>i</sub>) = e<sup>score<sub>i</sub></sup> ÷ Σ<sub>j</sub> e<sup>score<sub>j</sub></sup><br>
+            <strong>Résultat:</strong> 5 probabilités qui font 100 % au total
+            </div>
+            """, unsafe_allow_html=True)
     
-    if show_formulas:
-        st.markdown("""
-        <div class="formula-box">
-        <strong>Fonction Softmax:</strong><br>
-        P(classe_i) = exp(score_i) ÷ Σ exp(score_j)<br>
-        <strong>Résultat:</strong>Probabilités qui somment à 100%
-        </div>
-        """, unsafe_allow_html=True)
         
 
-    architecture_images.display_complete_architecture()
+    # Architecture complète : tout le parcours de l'image, avec ses vrais tenseurs
+    with st.expander("**Architecture complète - tout le parcours de votre image**", expanded=True):
+        if explorer.model is not None and current_image is not None:
+            model_input = explorer.preprocess_image(current_image)
+            arch_acts = cnn_viz.get_activations(explorer.model, model_input, cnn_viz.ARCH_LAYERS)
+            st.html(cnn_viz.render_architecture(explorer.model, model_input, arch_acts,
+                                                explorer.classes, explorer.class_emojis))
+        else:
+            st.info("Chargez un modèle et choisissez une image pour voir tout le parcours.")
 
 
 if __name__ == "__main__":

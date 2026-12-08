@@ -1,0 +1,9 @@
+# Thème de l'application. Toutes les couleurs du site (styles.css et les animations)
+# sont prévues pour un fond clair : on force donc le thème clair, même si le
+# téléphone ou l'ordinateur est en mode sombre.
+[theme]
+base = "light"
+primaryColor = "#3d6b24"
+backgroundColor = "#FEFEFE"
+secondaryBackgroundColor = "#f3f6f0"
+textColor = "#1f2937"
