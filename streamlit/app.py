@@ -743,6 +743,11 @@ def show_block_visualisation(explorer, current_image, layers, render_fn, tab_lab
 
 
 def main():
+    # Couverture : une vraie photo, les vraies cartes de chaque bloc et les vrais scores (scripts/make_cover.py)
+    cover = Path(__file__).parent / "images" / "cover.png"
+    if cover.exists():
+        st.image(str(cover), use_container_width=True)
+
     # Titre principal
     st.markdown("""
     <div class="title-container">

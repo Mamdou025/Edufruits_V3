@@ -1,5 +1,7 @@
 # 🍎 EduFruit V3 - Classification de Fruits Éducative
 
+![EduFruit : une photo de pomme, les cartes produites par chacun des 4 blocs du réseau, puis ses 5 scores](streamlit/images/cover.png)
+
 
 
 ## 🎯 Description
