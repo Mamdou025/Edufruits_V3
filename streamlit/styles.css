@@ -428,3 +428,9 @@ button[kind="secondary"]:hover {
     }
 
 }
+
+/* Largeur de lecture : sur les grands écrans, la page reste centrée au lieu de s'étirer */
+[data-testid="stMainBlockContainer"] {
+    max-width: 1280px;
+    margin: 0 auto;
+}

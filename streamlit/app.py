@@ -574,6 +574,24 @@ def show_filter_zoom(explorer, current_image):
                "on ne peut plus les dessiner comme de petites images, mais ils fonctionnent exactement de la même façon.")
 
 
+@st.fragment
+def show_all_maps(explorer, model_input, layers, tab_labels):
+    """Toutes les cartes réelles d'un bloc, repliées par défaut.
+
+    Les cartes ne sont calculées et envoyées au navigateur qu'une fois l'interrupteur activé ;
+    seul ce fragment se relance quand on l'actionne.
+    """
+    n = explorer.model.get_layer(layers[0]).output.shape[-1]
+    if not st.toggle(f"🔎 Voir toutes les cartes de ce bloc ({n} par couche)", key=f"maps_{layers[0]}"):
+        return
+    st.caption("Chaque vignette montre ce qu'un filtre « voit » : jaune = forte réponse, violet = aucune. "
+               "Certains filtres restent sombres : ils cherchent un motif absent de cette image.")
+    acts = cnn_viz.get_activations(explorer.model, model_input, layers)
+    for tab, layer in zip(st.tabs([tab_labels[l] for l in layers]), layers):
+        with tab:
+            st.html(cnn_viz.render_feature_grid(acts[layer]))
+
+
 def show_block_visualisation(explorer, current_image, layers, render_fn, tab_labels):
     """Animation d'un bloc + onglets avec toutes les vraies cartes de chaque couche."""
     st.markdown("####  Visualisation du processus")
@@ -584,13 +602,7 @@ def show_block_visualisation(explorer, current_image, layers, render_fn, tab_lab
     acts = cnn_viz.get_activations(explorer.model, model_input, layers)
     st.html(render_fn(model_input, acts))
 
-    st.markdown("**Les vraies cartes de caractéristiques de votre image**")
-    st.caption("Chaque vignette montre ce qu'un filtre « voit » : jaune = forte réponse, violet = aucune. "
-               "Certains filtres restent sombres : ils cherchent un motif absent de cette image.")
-    shown = [l for l in layers if l in tab_labels]
-    for tab, layer in zip(st.tabs([tab_labels[l] for l in shown]), shown):
-        with tab:
-            st.html(cnn_viz.render_feature_grid(acts[layer]))
+    show_all_maps(explorer, model_input, [l for l in layers if l in tab_labels], tab_labels)
 
 
 def main():
