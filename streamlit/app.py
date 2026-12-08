@@ -625,7 +625,9 @@ def show_real_model(explorer):
         if html:
             if source != name:
                 st.caption(f"Le modèle chargé n'a pas d'historique enregistré : ces courbes viennent d'un "
-                           f"réentraînement avec le même script et les mêmes réglages (`{source}`).")
+                           f"réentraînement avec le même script et les mêmes réglages (`{source}`). "
+                           f"Ce nouveau modèle fait 99,9 % sur les images de test, mais ne reconnaît que 4 vraies "
+                           f"photos sur 7 (contre 5 pour le modèle chargé) : on garde donc l'ancien.")
             st.html(html)
         else:
             st.info("Aucune courbe enregistrée : lancez `python scripts/train_edufruitsV3.py --epochs 50`.")

@@ -517,7 +517,8 @@ def render_curves(hist):
              f'{hist.get("train_samples", "?")} images d\'entraînement, {hist.get("validation_samples", "?")} '
              f'de validation, par lots de {hist.get("batch_size", 32)}']
     if lr_drops:
-        facts.append(f'taux d\'apprentissage divisé par 2 à {len(lr_drops)} reprise(s) (÷2 sur les graphiques)')
+        n = len(lr_drops)
+        facts.append(f'taux d\'apprentissage divisé par 2 {"une fois" if n == 1 else f"{n} fois"} (÷2 sur les graphiques)')
     out.append('<p class="facts">' + " · ".join(facts) + '</p>')
     out.append(f'<div class="legend"><span><i style="background:{CURVE_COLORS["train"]}"></i>entraînement '
                f'(images déformées)</span><span><i style="background:{CURVE_COLORS["val"]}"></i>validation '
